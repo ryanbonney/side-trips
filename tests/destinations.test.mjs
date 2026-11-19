@@ -38,3 +38,28 @@ test('byId lookups', () => {
   assert.ok(byId('bali').minNights >= 6);
   assert.equal(byId('nope'), undefined);
 });
+
+test('tiers are monotonic on lo and hi', () => {
+  for (const d of DESTINATIONS) {
+    for (const k of ['transport', 'food', 'activities', 'nightlife']) {
+      const { shoestring: s, mid: m, comfort: c } = d.bands;
+      for (const i of [0, 1]) {
+        assert.ok(s[k][i] <= m[k][i] && m[k][i] <= c[k][i], `${d.id} ${k}[${i}]`);
+      }
+    }
+  }
+});
+
+test('tags non-empty and ground valid', () => {
+  for (const d of DESTINATIONS) {
+    assert.ok(d.tags.length > 0, d.id);
+    assert.ok(['train', 'bus', 'car', null].includes(d.ground), d.id);
+  }
+});
+
+test('ground-only trips keep the same transport across tiers', () => {
+  for (const d of DESTINATIONS.filter((x) => x.iata === null)) {
+    assert.deepEqual(d.bands.mid.transport, d.bands.shoestring.transport, d.id);
+    assert.deepEqual(d.bands.comfort.transport, d.bands.shoestring.transport, d.id);
+  }
+});
