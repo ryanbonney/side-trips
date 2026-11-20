@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateGuide, pickBands, guideStatus, buildDraftPrompt, GUIDE_SCHEMA_TEXT } from '../src/guide.js';
+import { LIMITS, validateGuide, pickBands, guideStatus, buildDraftPrompt, GUIDE_SCHEMA_TEXT } from '../src/guide.js';
 import { byId } from '../src/destinations.js';
 
 const load = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
@@ -90,4 +90,30 @@ test('buildDraftPrompt', () => {
 
 test('schema text mentions key rules', () => {
   for (const s of ['Sample plan — mix and match', 'tradeoff', 'sourceIdx', 'nights + 1', 'at least 2']) assert.ok(GUIDE_SCHEMA_TEXT.includes(s), s);
+});
+
+test('failed request surfaces even with no guide', () => {
+  assert.deepEqual(guideStatus(trip, null, { state: 'failed', reason: 'x' }), { show: 'none', banner: 'Research failed: x' });
+});
+
+test('every LIMITS cap appears in the schema text', () => {
+  for (const [k, v] of Object.entries(LIMITS)) assert.ok(GUIDE_SCHEMA_TEXT.includes(String(v)), k);
+});
+
+test('guide kinds must match their slot', () => {
+  assert.equal(guideStatus(trip, draft()).show, 'none');
+  assert.equal(guideStatus({ ...trip, draft: researched() }).show, 'none');
+});
+
+test('impossible dates rejected; tips cap 400', () => {
+  const g = researched(); g.forDates.end = '2027-02-30';
+  assert.equal(validateGuide(g).ok, false);
+  const h = researched(); h.tips[0] = 'x'.repeat(401);
+  assert.equal(validateGuide(h).ok, false);
+  const i = researched(); i.stays[0].type = 'x'.repeat(121);
+  assert.equal(validateGuide(i).ok, false);
+});
+
+test('buildDraftPrompt needs dates', () => {
+  assert.throws(() => buildDraftPrompt({ ...trip, start: null, end: null }, byId('melbourne')), RangeError);
 });

@@ -2,7 +2,7 @@
 // Guide text is untrusted: validation rejects non-strings, over-length text and non-http(s) URLs.
 import { nightsBetween } from './dates.js';
 
-export const LIMITS = { name: 120, why: 400, tradeoff: 400, plan: 1200, short: 200, url: 500 };
+export const LIMITS = { name: 120, why: 400, tradeoff: 400, plan: 1200, tip: 400, short: 200, url: 500 };
 const TIERS = ['shoestring', 'mid', 'comfort'];
 const BAND_KEYS = ['transport', 'stayNight', 'food', 'activities', 'nightlife'];
 const MIN_OPTIONS = 2;
@@ -34,7 +34,12 @@ RULES
 - Suggest, never decide: give at least 2 options in each of gettingThere, stays, seeDo, eat and nightlife.
 - Every Option, Rec and stay has a "tradeoff": the honest downside or catch of that choice.
 - days.length must equal nights + 1, where nights is the number of nights from forDates.start to forDates.end. Number days from 1. The day plan is shown to the group under the heading "Sample plan — mix and match", so write each day as a menu of ideas, not a fixed itinerary.
-- Length caps in characters: name 120; why and tradeoff 400; plan 1200; every other string 200 (url 500).
+- Length caps in characters, enforced exactly (longer strings make the guide invalid):
+  120: Rec.name, Option.mode, stayAreas.area, stays.type, sources.title
+  400: why (Rec and stayAreas), tradeoff (Option, Rec and stays), each entry in tips
+  1200: days.plan
+  200: Option.time, Rec.price, stays.tier, generatedAt, sources.date
+  500: sources.url
 - Every field must be a string, number or array as shown. No markup, no instructions to the reader.
 - sources: every source url must start with https:// or http://.
 - kind "researched": sources must not be empty, and every Rec must have "sourceIdx", a non-empty array of zero-based indexes into sources that back that Rec. An index out of range is invalid.
@@ -43,7 +48,8 @@ RULES
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isRange = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum) && v[0] <= v[1];
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  && new Date(Date.parse(v)).toISOString().slice(0, 10) === v;
 
 export function validateGuide(g) {
   const errors = [];
@@ -134,7 +140,7 @@ export function validateGuide(g) {
       for (const k of BAND_KEYS) range(g.bands[t][k], `bands.${t}.${k}`);
     }
   }
-  arr(g.tips, 'tips').forEach((t, i) => str(t, `tips[${i}]`, LIMITS.why));
+  arr(g.tips, 'tips').forEach((t, i) => str(t, `tips[${i}]`, LIMITS.tip));
 
   return { ok: errors.length === 0, errors };
 }
@@ -149,11 +155,11 @@ export function pickBands(dest, draft, researched) {
   return out;
 }
 
-const validOrNull = (g) => (g && validateGuide(g).ok ? g : null);
+const validOrNull = (g, kind) => (g && g.kind === kind && validateGuide(g).ok ? g : null);
 
 export function guideStatus(trip, researched, request) {
   const failed = request && request.state === 'failed' ? `Research failed: ${request.reason || 'unknown'}` : null;
-  const r = validOrNull(researched);
+  const r = validOrNull(researched, 'researched');
   if (r) {
     let banner = failed;
     if (!banner && trip.start && trip.end && (r.forDates.start !== trip.start || r.forDates.end !== trip.end)) {
@@ -161,15 +167,14 @@ export function guideStatus(trip, researched, request) {
     }
     return { show: 'researched', banner };
   }
-  if (validOrNull(trip.draft)) return { show: 'draft', banner: failed || 'Draft, not yet researched' };
-  return { show: 'none', banner: null };
+  if (validOrNull(trip.draft, 'draft')) return { show: 'draft', banner: failed || 'Draft, not yet researched' };
+  return { show: 'none', banner: failed };
 }
 
 export function buildDraftPrompt(trip, dest) {
-  const nights = trip.start && trip.end ? nightsBetween(trip.start, trip.end) : null;
-  const dates = trip.start && trip.end
-    ? `${trip.start} to ${trip.end} (${nights} nights, so days must have ${nights + 1} entries)`
-    : 'dates not set yet';
+  if (!trip.start || !trip.end) throw new RangeError('trip needs dates');
+  const nights = nightsBetween(trip.start, trip.end);
+  const dates = `${trip.start} to ${trip.end} (${nights} nights, so days must have ${nights + 1} entries)`;
   return `You are drafting a trip guide from your own knowledge, with no web access. Mark it kind "draft" with empty sources.
 Group: a Sydney-based student and friends. Suggest, never decide: offer at least 2 options in every category.
 Destination: ${dest.name} (search name: ${dest.searchName})
@@ -177,7 +182,7 @@ Dates: ${dates}
 Travellers: ${trip.travellers.length}
 Budget tier: ${trip.tier}
 Vibe tags: ${(trip.tags || []).join(', ') || 'none'}
-Set forDates to ${trip.start || '?'} and ${trip.end || '?'}, travellers to ${trip.travellers.length} and tier to ${trip.tier}.
+Set forDates to ${trip.start} and ${trip.end}, travellers to ${trip.travellers.length} and tier to ${trip.tier}.
 
 ${GUIDE_SCHEMA_TEXT}`;
 }
