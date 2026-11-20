@@ -5,6 +5,15 @@ import { shortDate } from './calendar.js';
 import { VOTES, STATUS_LABEL, statusOf, hasDates, nightsText, myVote, nextVote, tally } from './trip-logic.js';
 import { nightsBetween } from '../dates.js';
 
+/** A row of toggle buttons: options = [[value, text], …]. Tapping the current one does nothing. */
+export function segmented(options, current, onPick, label, disabled = false) {
+  return el('div', { class: `segmented n${options.length}`, role: 'group', 'aria-label': label },
+    options.map(([value, text]) => el('button', {
+      type: 'button', class: current === value ? 'seg on' : 'seg', 'aria-pressed': current === value ? 'true' : 'false',
+      disabled, onclick: () => { if (current !== value) onPick(value); },
+    }, text)));
+}
+
 export function statusBadge(trip) {
   const s = statusOf(trip); // allow-listed, so safe in a class name
   return el('span', { class: `badge st-${s}` }, STATUS_LABEL[s]);
@@ -50,5 +59,6 @@ export function budgetBox(summary, { estimatedNights = false } = {}) {
       el('dt', { class: 'total' }, 'Total'), el('dd', { class: 'total' }, summary.total)),
     el('p', { class: 'muted small' },
       summary.stayModel ? `Stay priced as: ${summary.stayModel}. ` : 'No stay (day trip). ',
-      `For ${summary.travellers} ${summary.travellers === 1 ? 'person' : 'people'}, from the ${summary.source}. Estimates, not quotes.`));
+      `For ${summary.travellers} ${summary.travellers === 1 ? 'person' : 'people'}, from the ${summary.source}.`),
+    el('p', { class: 'small estimate-note' }, 'These are estimates, not quotes. Real prices are on the booking links.'));
 }

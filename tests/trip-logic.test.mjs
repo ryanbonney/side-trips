@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import {
   nextVote, myVote, tally, votesByDest, sortIdeas, groupTrips, comingWeekend, checkDates, formatMins,
   draftFits, datesChanged, researchButtonLabel, researchLabel, guideHeader, budgetSummary, groupLinks,
-  statusOf, validGuide,
+  statusOf, validGuide, priceHint, deleteBlockReason, DELETE_BLOCKED, TIERS, STATUSES,
 } from '../src/ui/trip-logic.js';
+import * as store from '../src/store.js';
+import * as guide from '../src/guide.js';
 import { byId } from '../src/destinations.js';
 import { buildLinks } from '../src/links.js';
 
@@ -122,4 +124,27 @@ test('validGuide rejects a guide with a javascript: source', () => {
   const g = load('guide-researched');
   assert.ok(validGuide(g, 'researched'));
   assert.equal(validGuide({ ...g, sources: [...g.sources, { title: 'x', url: 'javascript:alert(1)' }] }, 'researched'), null);
+});
+
+test('priceHint labels the guide free text and never reformats it', () => {
+  assert.equal(priceHint('$23.40 per person'), 'Price hint: $23.40 per person');
+  assert.equal(priceHint('Free entry'), 'Price hint: Free entry');
+  assert.equal(priceHint(''), '');
+  assert.equal(priceHint('   '), '');
+  assert.equal(priceHint(12), '');
+});
+
+test('deleteBlockReason blocks while research is queued or running', () => {
+  assert.equal(deleteBlockReason({ state: 'queued' }), DELETE_BLOCKED);
+  assert.equal(deleteBlockReason({ state: 'researching' }), DELETE_BLOCKED);
+  assert.equal(deleteBlockReason({ state: 'done' }), null);
+  assert.equal(deleteBlockReason({ state: 'failed' }), null);
+  assert.equal(deleteBlockReason(undefined), null);
+});
+
+test('TIERS and STATUSES have one definition shared by store, guide and the views', () => {
+  assert.equal(TIERS, guide.TIERS);
+  assert.equal(TIERS, store.TIERS);
+  assert.equal(STATUSES, store.STATUSES);
+  assert.deepEqual(STATUSES, ['idea', 'planned', 'booked', 'done']);
 });

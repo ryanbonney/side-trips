@@ -6,7 +6,7 @@
 import { el, link } from './dom.js';
 import { mapsLink } from '../links.js';
 import { formatRange } from '../budget.js';
-import { guideHeader } from './trip-logic.js';
+import { guideHeader, priceHint } from './trip-logic.js';
 
 export const PLAN_HEADING = 'Sample plan — mix and match';
 export const DRAFT_LABEL = 'Draft, not yet researched';
@@ -34,10 +34,11 @@ function recItem(rec, dest, sources, researched) {
   const name = txt(rec.name);
   return el('li', { class: 'rec' },
     el('p', {}, el('strong', {}, name),
-      txt(rec.price) ? el('span', { class: 'muted' }, ` · ${txt(rec.price)}`) : null,
       Number.isInteger(rec.day) ? el('span', { class: 'muted' }, ` · fits day ${rec.day}`) : null),
     txt(rec.why) ? el('p', {}, txt(rec.why)) : null,
     txt(rec.tradeoff) ? el('p', { class: 'small tradeoff' }, `Trade-off: ${txt(rec.tradeoff)}`) : null,
+    // Free text from the guide (what people report), shown as a hint and never reformatted.
+    priceHint(rec.price) ? el('p', { class: 'small muted price-hint' }, priceHint(rec.price)) : null,
     el('p', { class: 'small' }, name ? link(mapsLink(name, dest), 'Open in Google Maps') : null),
     researched ? sourcesFor(rec, sources) : null);
 }
@@ -60,7 +61,7 @@ export function renderGuide(guide, dest, { banner = null } = {}) {
       el('span', { class: researched ? 'badge st-booked' : 'badge st-idea' }, guideHeader(guide))),
     !researched ? el('p', { class: 'banner draft' }, DRAFT_LABEL) : null,
     banner && banner !== DRAFT_LABEL ? el('p', { class: 'banner warn' }, banner) : null,
-    el('p', { class: 'muted small' }, 'Options to choose from, each with its catch. Nothing here is decided for you.'),
+    el('p', { class: 'muted small' }, 'Options to choose from, each with its catch. Nothing here is decided for you. Prices are hints; real prices are on the booking links.'),
 
     section('Getting there', el('ul', { class: 'plain recs' }, list(guide.gettingThere).filter((o) => typeof o === 'object').map((o) => el('li', { class: 'rec' },
       el('p', {}, el('strong', {}, txt(o.mode)),

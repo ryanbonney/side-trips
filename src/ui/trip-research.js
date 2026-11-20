@@ -38,8 +38,8 @@ export function researchCard({ tripId, trip, dest, guide, request, store, ctx, r
   const label = researchLabel(request);
   const card = el('div', { class: 'card research' }, el('h3', {}, 'Research'));
   if (label) {
-    card.append(el('p', {}, 'Status: ', el('strong', {}, label),
-      request?.state === 'failed' && typeof request.reason === 'string' ? el('span', { class: 'muted' }, ` · ${request.reason}`) : null));
+    // The failure reason is shown once, in the guideStatus banner.
+    card.append(el('p', {}, 'Status: ', el('strong', {}, label)));
   }
   if (!hasDates(trip)) {
     card.append(el('p', { class: 'muted small' }, 'Add dates to research this trip.'));
@@ -69,7 +69,8 @@ export function researchCard({ tripId, trip, dest, guide, request, store, ctx, r
           if (d.guide) {
             try { await store.saveDraft(tripId, d.guide); } catch (e) {
               // saveDraft clears the old draft before writing the new one, so it may be gone now.
-              if (e && e.code === 'invalid_argument') { ctx.reportError(e); return; }
+              // Every failure takes the same path; research is still queued below. (If the viewer
+              // can't write at all, requestResearch rejects too and ctx.reportError handles that.)
               note = 'Couldn’t save the draft; try again.';
             }
           }

@@ -10,18 +10,11 @@ import { calendarSettings, shortDate } from './calendar.js';
 import {
   comingWeekend, checkDates, formatMins, nightsText, votesByDest, TIERS, TIER_LABEL, SORTS, TAGS, tierOf,
 } from './trip-logic.js';
+import { segmented } from './trip-parts.js';
 
 // Kept across re-renders. paramsKey remembers which hash params were last adopted, so a new
 // "Plan a trip for these dates" from the calendar replaces the inputs but a re-render does not.
 const ui = { start: null, end: null, tier: null, sort: 'group', people: null, confirm: null, busy: false, paramsKey: null };
-
-function seg(options, current, onPick, label) {
-  return el('div', { class: `segmented n${options.length}`, role: 'group', 'aria-label': label },
-    options.map(([value, text]) => el('button', {
-      type: 'button', class: current === value ? 'seg on' : 'seg', 'aria-pressed': current === value ? 'true' : 'false',
-      onclick: () => onPick(value),
-    }, text)));
-}
 
 // Async work redraws with the latest render's arguments, never a stale closure's.
 let latest = null;
@@ -51,9 +44,9 @@ export function render(root, state, store, ctx) {
       el('div', { class: 'field' }, el('label', { for: 'find-start' }, 'From'), start),
       el('div', { class: 'field' }, el('label', { for: 'find-end' }, 'To'), end)),
     el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Budget'),
-      seg(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => { ui.tier = v; rerender(); }, 'Budget tier')),
+      segmented(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => { ui.tier = v; rerender(); }, 'Budget tier')),
     el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Sort'),
-      seg(SORTS, ui.sort, (v) => { ui.sort = v; rerender(); }, 'Sort'))));
+      segmented(SORTS, ui.sort, (v) => { ui.sort = v; rerender(); }, 'Sort'))));
 
   const problem = checkDates(ui.start, ui.end, { required: true });
   if (problem) { root.append(inlineError(problem)); return; }

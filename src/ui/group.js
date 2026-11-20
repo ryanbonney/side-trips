@@ -5,8 +5,8 @@ import { el, clear, toast, inlineError } from './dom.js';
 import { nightsBetween } from '../dates.js';
 import { calendarSettings, isDate, shortDate, BIG_WINDOWS } from './calendar.js';
 import { myId, owner, namesFor, canJoin, joinCard } from './me.js';
+import { TIERS } from '../store.js';
 
-const TIERS = ['shoestring', 'mid', 'comfort'];
 const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
 const MAX_DAYS = 400;
 // Unsaved edits survive the re-renders that every shared-state change causes.

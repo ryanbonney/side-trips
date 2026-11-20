@@ -337,3 +337,5 @@ button.danger { color: var(--error-fg); border-color: var(--error-fg); }
 .tradeoff { color: var(--muted); }
 .days-plan { display: grid; gap: 8px; }
 .tips, .sources { margin: 0; padding-left: 1.25rem; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.price-hint { font-style: italic; }
+.estimate-note { color: var(--muted); border-top: 1px dashed var(--line); padding-top: 6px; }

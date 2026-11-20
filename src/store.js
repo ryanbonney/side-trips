@@ -4,7 +4,7 @@
 // Guides are read-only from the page. Only the research writer (owner) fills them.
 import { UNSW_2027, DEFAULT_RANGE, daysIn, isFreeByDefault, nightsBetween } from './dates.js';
 import { byId } from './destinations.js';
-import { validateGuide } from './guide.js';
+import { validateGuide, TIERS } from './guide.js';
 
 export const DB_RULES = [
   { path: 'settings', read: 'view', write: 'admin' },
@@ -24,8 +24,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
 const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides'];
 const SETTINGS_ID = 'main';
 const LOAD_TIMEOUT_MS = 10000;
-const TIERS = ['shoestring', 'mid', 'comfort'];
-const STATUSES = ['idea', 'planned', 'booked', 'done'];
+export const STATUSES = ['idea', 'planned', 'booked', 'done'];
+export { TIERS };
 const VOTES = ['up', 'down', 'meh'];
 const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags'];
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home'];

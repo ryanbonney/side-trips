@@ -3,7 +3,7 @@
 import { nightsBetween } from './dates.js';
 
 export const LIMITS = { name: 120, why: 400, tradeoff: 400, plan: 1200, tip: 400, short: 200, url: 500 };
-const TIERS = ['shoestring', 'mid', 'comfort'];
+export const TIERS = ['shoestring', 'mid', 'comfort'];
 const BAND_KEYS = ['transport', 'stayNight', 'food', 'activities', 'nightlife'];
 const MIN_OPTIONS = 2;
 

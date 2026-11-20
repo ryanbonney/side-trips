@@ -5,11 +5,11 @@ import { byId } from '../destinations.js';
 import { computeBudget, formatRange } from '../budget.js';
 import { pickBands, validateGuide } from '../guide.js';
 import { isDate } from './calendar.js';
+import { TIERS, STATUSES } from '../store.js';
 
 // Allow-lists: anything used to build a class name or a label comes from these, never from data.
-export const STATUSES = ['idea', 'planned', 'booked', 'done'];
+export { TIERS, STATUSES };
 export const STATUS_LABEL = { idea: 'Idea', planned: 'Planned', booked: 'Booked', done: 'Done' };
-export const TIERS = ['shoestring', 'mid', 'comfort'];
 export const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
 export const VOTES = [['up', '👍', 'Keen'], ['down', '👎', 'Not keen'], ['meh', '🤷', 'Not fussed']];
 export const TAGS = ['beach', 'city', 'food', 'nightlife', 'nature', 'adventure', 'chill'];
@@ -145,6 +145,18 @@ export function researchLabel(request) {
 }
 
 export const researchOpen = (request) => request?.state === 'queued' || request?.state === 'researching';
+
+export const DELETE_BLOCKED = 'Research is running for this trip — try again once it finishes';
+
+/** Why a trip can't be deleted right now (research still open), or null. */
+export function deleteBlockReason(request) {
+  return researchOpen(request) ? DELETE_BLOCKED : null;
+}
+
+/** A guide's free-text price, labelled as a hint. Never parsed or reformatted. '' when absent. */
+export function priceHint(price) {
+  return typeof price === 'string' && price.trim() ? `Price hint: ${price}` : '';
+}
 
 /** "Researched 19 Nov 2026" / "Draft 19 Nov 2026" from generatedAt (Sydney time); kind only when the date is unreadable. */
 export function guideHeader(guide) {

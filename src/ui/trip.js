@@ -10,9 +10,9 @@ import { guideStatus } from '../guide.js';
 import { myId, owner, namesFor } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
-  checkDates, budgetSummary, groupLinks, validGuide, groupTrips,
+  checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
 } from './trip-logic.js';
-import { statusBadge, datesText, voteRow, budgetBox } from './trip-parts.js';
+import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
 import { renderGuide } from './trip-guide.js';
 import { researchCard } from './trip-research.js';
 
@@ -42,14 +42,6 @@ function tripsList(root, state, ctx) {
           el('span', { class: 'trip-row-name' }, dest ? dest.name : 'Unknown place'),
           el('span', { class: 'muted small' }, datesText(trip))))))));
   }
-}
-
-function segButtons(options, current, onPick, label, disabled) {
-  return el('div', { class: `segmented n${options.length}`, role: 'group', 'aria-label': label },
-    options.map(([value, text]) => el('button', {
-      type: 'button', class: current === value ? 'seg on' : 'seg', 'aria-pressed': current === value ? 'true' : 'false',
-      disabled, onclick: () => { if (current !== value) onPick(value); },
-    }, text)));
 }
 
 function datesCard(id, trip, store, ctx, rerender) {
@@ -126,7 +118,7 @@ function optionsCard(id, trip, store, ctx) {
   const status = statusOf(trip);
   return el('div', { class: 'card' },
     el('h3', {}, 'Budget tier'),
-    segButtons(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => write({ tier: v }), 'Budget tier', ctx.viewOnly),
+    segmented(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => write({ tier: v }), 'Budget tier', ctx.viewOnly),
     el('h3', {}, 'Vibe'),
     el('div', { class: 'chips', role: 'group', 'aria-label': 'Vibe tags' }, TAGS.map((t) => el('button', {
       type: 'button', class: tags.includes(t) ? 'chip on' : 'chip', 'aria-pressed': tags.includes(t) ? 'true' : 'false',
@@ -134,7 +126,7 @@ function optionsCard(id, trip, store, ctx) {
       onclick: () => write({ tags: tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t] }),
     }, t))),
     el('h3', {}, 'Status'),
-    segButtons(STATUSES.map((s) => [s, STATUS_LABEL[s]]), status, (v) => write({ status: v }), 'Status', ctx.viewOnly),
+    segmented(STATUSES.map((s) => [s, STATUS_LABEL[s]]), status, (v) => write({ status: v }), 'Status', ctx.viewOnly),
     status === 'idea' && !hasDates(trip) ? el('p', { class: 'muted small' }, 'Add dates to put it on the calendar.') : null);
 }
 
@@ -150,10 +142,13 @@ function linksCard(trip, dest) {
       el('ul', { class: 'plain link-list' }, g.links.map((l) => el('li', {}, link(l.url, l.site)))))));
 }
 
-function deleteCard(id, dest, store, ctx, rerenderSelf) {
-  const asking = ui.confirmDelete === id;
+function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
+  // A running research job would write a guide for a trip that no longer exists, so wait for it.
+  const blocked = deleteBlockReason(request);
+  const asking = ui.confirmDelete === id && !blocked;
   return el('div', { class: 'card danger-zone' },
     asking ? el('p', {}, `Delete the ${dest.name} trip for everyone? This can’t be undone.`) : null,
+    blocked && ui.confirmDelete === id ? el('p', { class: 'inline-error', role: 'alert' }, blocked) : null,
     el('div', { class: 'row' },
       asking ? [
         el('button', {
@@ -165,7 +160,12 @@ function deleteCard(id, dest, store, ctx, rerenderSelf) {
           },
         }, 'Delete for everyone'),
         el('button', { type: 'button', onclick: () => { ui.confirmDelete = null; rerenderSelf(); } }, 'Cancel'),
-      ] : el('button', { type: 'button', class: 'danger', onclick: () => { ui.confirmDelete = id; rerenderSelf(); } }, 'Delete trip')));
+      ] : el('button', {
+        type: 'button', class: 'danger', onclick: () => {
+          if (blocked) toast(blocked);
+          ui.confirmDelete = id; rerenderSelf();
+        },
+      }, 'Delete trip')));
 }
 
 /** One trip. `override` (dev fixture only) shows a guide without the validity gate. */
@@ -213,7 +213,7 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
 
   // The db rules can't tell a delete from any other write (trips is writable at 'interact'), so
   // "only the owner can delete" is enforced here in the UI only, not by the database.
-  if (ownerInfo.value === true && !ctx.viewOnly && !override) root.append(deleteCard(id, dest, store, ctx, rerender));
+  if (ownerInfo.value === true && !ctx.viewOnly && !override) root.append(deleteCard(id, dest, store, ctx, rerender, request));
 }
 
 function fixturePage(root, state, ctx) {
