@@ -54,6 +54,9 @@ export function boot() {
     // Views call this from a write's catch. Returns the error code.
     reportError(err) {
       const code = reportWriteError(err);
+      // db.d.ts: a viewer below the write level gets invalid_argument on a
+      // well-formed set(), indistinguishable from a bad call. The contract says
+      // to render shared-data inputs read-only for the rest of the visit then.
       if (code === 'invalid_argument' && !writeBlocked) { writeBlocked = true; render(); }
       return code;
     },
@@ -124,6 +127,11 @@ export function boot() {
     }
     if (db) attach(createStore(db, userId));
     else render();
+  }).catch((e) => {
+    // Fall back to the read-only defaults rather than leave an unhandled rejection.
+    if (typeof globalThis.reportError === 'function') globalThis.reportError(e); else console.error(e);
+    try { attach(createStore(null, null)); } catch { /* keep whatever is showing */ }
+    render();
   });
 
   // sample is optional and independent; it only enables draft guides.

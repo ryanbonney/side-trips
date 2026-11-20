@@ -61,6 +61,29 @@ test('el renders hostile text as text and drops unsafe hrefs', () => {
   assert.deepEqual(b.children.map((c) => c.textContent), ['Go', '!']);
 });
 
+test('safeUrl drops protocol-relative, smuggled and slashless urls', () => {
+  assert.equal(safeUrl('//evil.com'), null);
+  assert.equal(safeUrl('java\tscript:alert(1)'), null);
+  assert.equal(safeUrl('http:foo'), null);
+  assert.equal(safeUrl('HTTPS://Example.com/x'), 'HTTPS://Example.com/x');
+});
+
+test('el matches attribute names case-insensitively and drops dangerous ones', () => {
+  globalThis.document = fakeDocument();
+  const a = el('a', {
+    ONCLICK: 'alert(1)', OnMouseOver: 'alert(1)', HREF: 'javascript:alert(1)',
+    style: 'background:url(https://evil.example/beacon)', STYLE: 'display:none',
+    srcdoc: '<script>alert(1)</script>', 'xlink:href': 'javascript:alert(1)', title: 'ok',
+  }, 'x');
+  assert.deepEqual(Object.keys(a.attrs), ['title']);
+  assert.deepEqual(a.listeners, {});
+  const b = el('a', { HREF: 'https://reddit.com/r/sydney' }, 'r/sydney');
+  assert.equal(b.attrs.href, 'https://reddit.com/r/sydney');
+  let hit = false;
+  el('button', { ONCLICK: () => { hit = true; } }).listeners.click();
+  assert.equal(hit, true);
+});
+
 test('parseHash routes tabs, trips and params', () => {
   assert.deepEqual(parseHash(''), { route: 'calendar', params: {} });
   assert.deepEqual(parseHash('#ideas'), { route: 'ideas', params: {} });

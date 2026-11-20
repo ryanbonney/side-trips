@@ -9,7 +9,8 @@ export const READ_ONLY_BANNER = 'View only. Sign in and ask the owner for an inv
 export function safeUrl(u) {
   if (typeof u !== 'string') return null;
   const s = u.trim();
-  if (!s) return null;
+  // Require an explicit "http(s)://" so forms like "http:foo" are refused too.
+  if (!/^https?:\/\//i.test(s)) return null;
   let parsed;
   try { parsed = new URL(s); } catch { return null; }
   return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? s : null;
@@ -32,18 +33,24 @@ function append(node, child) {
  */
 export function el(tag, attrs, ...children) {
   const node = doc().createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
+  for (const [rawKey, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
+    // HTML lowercases attribute names, so match on the lowercased key:
+    // "ONCLICK" or "HREF" must not slip past the checks below.
+    const k = String(rawKey).toLowerCase();
     if (k.startsWith('on')) {
-      if (typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+      if (typeof v === 'function') node.addEventListener(k.slice(2), v);
       continue;
     }
+    // Never set these from attrs: style allows CSS injection (url() beacons,
+    // overlays over the read-only banner); srcdoc and xlink:href carry markup or urls.
+    if (k === 'style' || k === 'srcdoc' || k === 'xlink:href' || k.includes(':')) continue;
     if (k === 'text') { node.textContent = String(v); continue; }
     if (k === 'href' || k === 'src' || k === 'action' || k === 'formaction') {
       const url = safeUrl(v);
       if (!url) continue;
       node.setAttribute(k, url);
-      if (k === 'href' && tag === 'a') {
+      if (k === 'href' && String(tag).toLowerCase() === 'a') {
         node.setAttribute('target', '_blank');
         node.setAttribute('rel', 'noopener noreferrer');
       }
