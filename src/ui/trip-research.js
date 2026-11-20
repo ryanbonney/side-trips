@@ -1,0 +1,92 @@
+// "Research this trip": optionally drafts a guide with `sample` (only on the tap, never at load),
+// validates it, saves it with saveDraft, then queues a research request. Shows the request's
+// state: Queued / Researching / Ready / Failed. Offered only for trips with valid dates, because
+// buildDraftPrompt throws a RangeError without them.
+import { el, toast } from './dom.js';
+import { buildDraftPrompt, validateGuide } from '../guide.js';
+import { hasDates, draftFits, researchButtonLabel, researchLabel, researchOpen } from './trip-logic.js';
+
+// sample error codes that mean "hide drafting for this view" (sample.d.ts).
+const HIDE_CODES = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
+const hiddenFor = new WeakSet(); // sample functions whose drafting is hidden for this view
+const busy = new Map(); // tripId -> 'Drafting a guide…' | 'Queuing research…'
+
+export const canDraft = (sample) => typeof sample?.json === 'function' && !hiddenFor.has(sample);
+
+// Returns { guide } or { guide: null, note } where note is what to tell the viewer (or null to stay quiet).
+async function draftGuide(sample, trip, dest) {
+  let g;
+  try {
+    g = await sample.json(buildDraftPrompt(trip, dest));
+  } catch (e) {
+    const code = e && e.code;
+    if (HIDE_CODES.includes(code)) { hiddenFor.add(sample); return { guide: null, note: null }; }
+    if (code === 'rate_limited') return { guide: null, note: 'Claude is busy right now, so there’s no draft this time. Try again later.' };
+    return { guide: null, note: 'Couldn’t draft a guide this time.' };
+  }
+  const ok = g && typeof g === 'object' && g.kind === 'draft' && validateGuide(g).ok
+    && g.forDates.start === trip.start && g.forDates.end === trip.end;
+  if (!ok) return { guide: null, note: 'Claude’s draft didn’t fit the guide format, so it wasn’t saved.' };
+  return { guide: g, note: null };
+}
+
+/**
+ * The research card. `guide` is the guide shown now (researched or draft) or null;
+ * `request` is research/<tripId>. rerender() redraws the view.
+ */
+export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender }) {
+  const label = researchLabel(request);
+  const card = el('div', { class: 'card research' }, el('h3', {}, 'Research'));
+  if (label) {
+    card.append(el('p', {}, 'Status: ', el('strong', {}, label),
+      request?.state === 'failed' && typeof request.reason === 'string' ? el('span', { class: 'muted' }, ` · ${request.reason}`) : null));
+  }
+  if (!hasDates(trip)) {
+    card.append(el('p', { class: 'muted small' }, 'Add dates to research this trip.'));
+    return card;
+  }
+  if (ctx.viewOnly) {
+    if (!label) card.append(el('p', { class: 'muted small' }, 'No research yet.'));
+    return card;
+  }
+  const open = researchOpen(request);
+  const working = busy.get(tripId);
+  const sample = ctx.sample;
+  const willDraft = canDraft(sample) && !draftFits(trip) && !(guide?.kind === 'researched' && guide.forDates?.start === trip.start && guide.forDates?.end === trip.end);
+  card.append(el('p', { class: 'muted small' }, willDraft
+    ? 'Asks Claude for a quick draft now (it uses your own Claude account), then queues a researched guide built from recent reviews and threads.'
+    : 'Queues a researched guide built from recent reviews and threads. It runs about hourly.'));
+  const btn = el('button', {
+    type: 'button', class: 'primary', disabled: !!working || open,
+    onclick: async () => {
+      busy.set(tripId, willDraft ? 'Drafting a guide…' : 'Queuing research…');
+      rerender();
+      let note = null;
+      try {
+        if (willDraft) {
+          const d = await draftGuide(sample, trip, dest);
+          note = d.note;
+          if (d.guide) {
+            try { await store.saveDraft(tripId, d.guide); } catch (e) {
+              // saveDraft clears the old draft before writing the new one, so it may be gone now.
+              if (e && e.code === 'invalid_argument') { ctx.reportError(e); return; }
+              note = 'Couldn’t save the draft; try again.';
+            }
+          }
+          busy.set(tripId, 'Queuing research…');
+          rerender();
+        }
+        const r = await store.requestResearch(tripId);
+        const queued = r === 'already-open' ? 'Research is already queued for this trip.' : 'Research queued.';
+        toast(note ? `${note} ${queued}` : queued);
+      } catch (e) {
+        ctx.reportError(e);
+      } finally {
+        busy.delete(tripId);
+        rerender();
+      }
+    },
+  }, working || (open ? `${label}…` : researchButtonLabel(trip, guide)));
+  card.append(btn);
+  return card;
+}

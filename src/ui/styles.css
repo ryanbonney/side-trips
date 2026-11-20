@@ -256,3 +256,84 @@ input, select, textarea {
   bottom: calc(var(--tabbar-h) + 8px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 }
+
+/* ---- Ideas, Find, Trips ---- */
+.field-label { font-weight: 600; font-size: var(--step--1); }
+.date-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.date-pair input, .field select { width: 100%; min-width: 0; }
+.segmented.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.segmented .seg { padding-inline: 6px; }
+button.linkish {
+  min-height: 0; padding: 0; border: 0; background: none; color: var(--accent);
+  text-align: left; text-decoration: underline; text-underline-offset: 2px;
+}
+.trip-head { display: grid; gap: 4px; justify-items: start; }
+.badge {
+  display: inline-block; vertical-align: middle; padding: 1px 8px; border-radius: 999px;
+  font: 600 0.6875rem/1.6 var(--font-body); border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+}
+.badge.st-idea { border-style: dashed; border-color: var(--accent); }
+.badge.st-planned { background: var(--accent-soft); border-color: var(--accent); }
+.badge.st-booked { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.badge.st-done { color: var(--muted); }
+.banner.warn, .banner.draft { background: var(--warn-bg); color: var(--warn-fg); }
+
+.vote-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.vote {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font: 600 var(--step--1)/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+button.vote.on { background: var(--accent-soft); border-color: var(--accent); }
+.idea-list, .dest-list, .trip-list { display: grid; gap: 10px; }
+.idea-head { display: grid; gap: 2px; }
+.idea-name { font: 600 var(--step-1)/1.25 var(--font-display); }
+
+.find-summary { align-items: center; justify-content: space-between; }
+.people { display: inline-flex; align-items: center; gap: 6px; }
+.people input { width: 4.5rem; }
+.dest { padding: 0; gap: 0; overflow: hidden; }
+.dest.asking { border-color: var(--accent); }
+.dest-main {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; width: 100%;
+  border: 0; border-radius: 0; background: transparent; text-align: left; padding: 12px; font-weight: 400;
+}
+.dest-name { font-weight: 600; }
+.dest-cost { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.dest-meta { grid-column: 1 / -1; }
+.confirm { display: grid; gap: 8px; padding: 0 12px 12px; }
+
+.trip-group { display: grid; gap: 8px; }
+.trip-group h3 { margin: 0; font: 600 var(--step-0)/1.3 var(--font-display); }
+.trip-row { width: 100%; text-align: left; display: grid; gap: 2px; font-weight: 400; }
+.trip-row-name { font-weight: 600; }
+
+.budget-lines {
+  margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.budget-lines dt, .budget-lines dd { margin: 0; }
+.budget-lines dd { text-align: right; }
+.budget-lines .total { font-weight: 600; border-top: 1px solid var(--line); padding-top: 6px; }
+
+.people-list { display: grid; gap: 2px; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.check input { width: 20px; height: 20px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 36px; padding: 6px 12px; border-radius: 999px; font-size: var(--step--1); }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); }
+.link-group { display: grid; gap: 4px; }
+.link-list { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.danger-zone { border-style: dashed; }
+button.danger { color: var(--error-fg); border-color: var(--error-fg); }
+
+.guide { gap: 14px; }
+.guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.guide-section { display: grid; gap: 6px; min-width: 0; }
+.guide-section h3 { margin: 0; font: 600 var(--step-0)/1.3 var(--font-display); }
+.recs { display: grid; gap: 8px; }
+.rec { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; overflow-wrap: anywhere; }
+.tradeoff { color: var(--muted); }
+.days-plan { display: grid; gap: 8px; }
+.tips, .sources { margin: 0; padding-left: 1.25rem; display: grid; gap: 4px; overflow-wrap: anywhere; }

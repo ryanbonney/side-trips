@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  nextVote, myVote, tally, votesByDest, sortIdeas, groupTrips, comingWeekend, checkDates, formatMins,
+  draftFits, datesChanged, researchButtonLabel, researchLabel, guideHeader, budgetSummary, groupLinks,
+  statusOf, validGuide,
+} from '../src/ui/trip-logic.js';
+import { byId } from '../src/destinations.js';
+import { buildLinks } from '../src/links.js';
+
+const load = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
+
+test('nextVote: tapping my current vote clears it', () => {
+  assert.equal(nextVote('up', 'up'), null);
+  assert.equal(nextVote('up', 'down'), 'down');
+  assert.equal(nextVote(null, 'meh'), 'meh');
+});
+
+test('tally, myVote and votesByDest', () => {
+  const votes = { a: { t1: 'up', t2: 'down' }, b: { t1: 'up' }, c: { t1: 'down', t2: 'bogus' } };
+  assert.deepEqual(tally(votes, 't1'), { up: 2, down: 1, meh: 0, net: 1 });
+  assert.deepEqual(tally(votes, 't2'), { up: 0, down: 1, meh: 0, net: -1 });
+  assert.equal(myVote(votes, 'a', 't2'), 'down');
+  assert.equal(myVote(votes, 'c', 't2'), null);
+  assert.equal(myVote(votes, null, 't1'), null);
+  const trips = { t1: { destId: 'melbourne' }, t2: { destId: 'melbourne' }, t3: { destId: 'bali' } };
+  assert.deepEqual(votesByDest(trips, votes), { melbourne: 0, bali: 0 });
+});
+
+test('sortIdeas keeps ideas with known destinations, most net votes first', () => {
+  const trips = {
+    a: { destId: 'melbourne', status: 'idea', createdAt: '2026-11-01' },
+    b: { destId: 'bali', status: 'idea', createdAt: '2026-11-02' },
+    c: { destId: 'bali', status: 'planned' },
+    d: { destId: 'nowhere', status: 'idea' },
+  };
+  const votes = { u1: { a: 'up' }, u2: { a: 'up', b: 'up' } };
+  assert.deepEqual(sortIdeas(trips, votes).map((x) => x.id), ['a', 'b']);
+  assert.deepEqual(sortIdeas(trips, {}).map((x) => x.id), ['b', 'a']); // tie: newest first
+});
+
+test('groupTrips groups by allow-listed status in order', () => {
+  const g = groupTrips({ a: { status: 'done' }, b: { status: '<script>' }, c: { status: 'planned', start: '2027-03-20', end: '2027-03-22' } });
+  assert.deepEqual(g.map((x) => x.status), ['idea', 'planned', 'done']);
+  assert.equal(g[0].items[0].id, 'b');
+  assert.equal(statusOf({ status: 'x' }), 'idea');
+});
+
+test('comingWeekend is the next Friday to Sunday', () => {
+  assert.deepEqual(comingWeekend(new Date(2026, 10, 20)), { start: '2026-11-20', end: '2026-11-22' }); // Friday
+  assert.deepEqual(comingWeekend(new Date(2026, 10, 18)), { start: '2026-11-20', end: '2026-11-22' }); // Wednesday
+  assert.deepEqual(comingWeekend(new Date(2026, 10, 21)), { start: '2026-11-27', end: '2026-11-29' }); // Saturday
+  assert.deepEqual(comingWeekend(new Date(2026, 11, 30)), { start: '2027-01-01', end: '2027-01-03' });
+});
+
+test('checkDates returns messages instead of throwing', () => {
+  assert.equal(checkDates('', ''), null);
+  assert.match(checkDates('', '', { required: true }), /Pick a start/);
+  assert.match(checkDates('2027-03-20', ''), /both/);
+  assert.match(checkDates('2027-02-30', '2027-03-01'), /don’t look right/);
+  assert.equal(checkDates('2027-03-22', '2027-03-20'), 'The end date is before the start date.');
+  assert.match(checkDates('2027-01-01', '2027-05-01'), /more than 60 nights/);
+  assert.equal(checkDates('2027-03-20', '2027-03-20'), null);
+});
+
+test('formatMins', () => {
+  assert.equal(formatMins(120), '2h');
+  assert.equal(formatMins(245), '4h 5m');
+  assert.equal(formatMins(45), '45m');
+});
+
+test('draftFits and the re-research label follow the trip dates', () => {
+  const draft = load('guide-draft');
+  const trip = { start: draft.forDates.start, end: draft.forDates.end, draft };
+  assert.equal(draftFits(trip), true);
+  assert.equal(researchButtonLabel(trip, draft), 'Research this trip');
+  const moved = { ...trip, end: '2027-03-29' };
+  assert.equal(draftFits(moved), false);
+  assert.equal(datesChanged(moved, draft), true);
+  assert.equal(researchButtonLabel(moved, draft), 'Re-research for new dates');
+  assert.equal(researchButtonLabel(moved, null), 'Research this trip');
+  assert.equal(draftFits({ ...trip, draft: { ...draft, kind: 'researched' } }), false);
+});
+
+test('researchLabel maps request states', () => {
+  assert.equal(researchLabel({ state: 'queued' }), 'Queued');
+  assert.equal(researchLabel({ state: 'researching' }), 'Researching');
+  assert.equal(researchLabel({ state: 'done' }), 'Ready');
+  assert.equal(researchLabel({ state: 'failed' }), 'Failed');
+  assert.equal(researchLabel(undefined), null);
+});
+
+test('guideHeader names the kind and date', () => {
+  const g = load('guide-researched');
+  assert.match(guideHeader(g), /^Researched 19 Nov 2026$/);
+  assert.match(guideHeader({ kind: 'draft', generatedAt: '2026-11-19T02:00:00.000Z' }), /^Draft 19 Nov 2026$/);
+  assert.equal(guideHeader({ kind: 'draft', generatedAt: 'whenever' }), 'Draft');
+});
+
+test('budgetSummary names the stay model and handles day trips', () => {
+  const mel = byId('melbourne');
+  const s = budgetSummary({ dest: mel, tier: 'mid', nights: 2, travellers: 4 });
+  assert.equal(s.stayModel, 'shared apartment for 4');
+  assert.equal(s.source, 'built-in estimate');
+  assert.deepEqual(s.rows.map((r) => r.label), ['Getting there', 'Stay', 'Food', 'Activities', 'Nightlife']);
+  assert.match(s.total, /^\$\d+–\d+$/);
+  const day = budgetSummary({ dest: byId('blue-mountains'), tier: 'shoestring', nights: 0, travellers: 1 });
+  assert.equal(day.rows[1].text, 'No stay (day trip)');
+  assert.equal(day.stayModel, null);
+  const g = load('guide-researched');
+  const r = budgetSummary({ dest: mel, tier: 'shoestring', nights: 2, travellers: 4, researched: g });
+  assert.equal(r.source, 'researched guide');
+});
+
+test('groupLinks orders categories', () => {
+  const links = buildLinks({ dest: byId('melbourne'), start: '2027-03-20', end: '2027-03-22', travellers: 3 });
+  assert.deepEqual(groupLinks(links).map((g) => g.category), ['flights', 'stays', 'activities', 'ground']);
+});
+
+test('validGuide rejects a guide with a javascript: source', () => {
+  const g = load('guide-researched');
+  assert.ok(validGuide(g, 'researched'));
+  assert.equal(validGuide({ ...g, sources: [...g.sources, { title: 'x', url: 'javascript:alert(1)' }] }, 'researched'), null);
+});

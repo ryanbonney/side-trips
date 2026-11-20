@@ -276,6 +276,13 @@ export function createStore(db, userId) {
     });
   });
 
+  // Deletes trips/<id> only. DB_RULES make trips writable at 'interact', and the db can't tell a
+  // delete from any other write, so "only the owner deletes" is enforced in the UI alone.
+  const deleteTrip = guard(async (tripId) => {
+    if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required');
+    return serial(`trips/${tripId}`, () => db.doc(`trips/${tripId}`).delete());
+  });
+
   // Admin-only by DB_RULES. Settings are seeded by Claude, so a missing doc is an error here.
   const updateSettings = guard(async (patch) => {
     if (!isObj(patch)) throw new TypeError('patch must be an object');
@@ -296,6 +303,6 @@ export function createStore(db, userId) {
   });
 
   return {
-    readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, saveDraft, requestResearch, updateSettings,
+    readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
   };
 }

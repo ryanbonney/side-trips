@@ -46,7 +46,7 @@ test('createStore(null, null) is read-only, rejects writes, delivers defaults on
     () => store.joinGroup(), () => store.setDay('2027-03-24', 'free'), () => store.vote('t1', 'up'),
     () => store.addTrip({ destId: 'melbourne' }), () => store.updateTrip('t1', { status: 'planned' }),
     () => store.saveDraft('t1', load('guide-draft')), () => store.requestResearch('t1'),
-    () => store.updateSettings({ home: 'SYD' }),
+    () => store.updateSettings({ home: 'SYD' }), () => store.deleteTrip('t1'),
   ];
   for (const c of calls) await assert.rejects(c(), { message: 'read-only' });
   const seen = [];
@@ -444,4 +444,15 @@ test('one throwing listener does not block the others', async () => {
     assert.ok(errs.length > 0);
     a(); b();
   } finally { console.error = orig; globalThis.reportError = origReport; }
+});
+
+test('deleteTrip deletes only trips/<id>', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne' });
+  await store.deleteTrip(id);
+  assert.equal(w.get().trips[id], undefined);
+  assert.deepEqual(ctl.writes.map((x) => [x.op, x.path]), [['set', `trips/${id}`], ['delete', `trips/${id}`]]);
+  await assert.rejects(store.deleteTrip(''), TypeError);
+  w.unsub();
 });
