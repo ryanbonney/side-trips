@@ -1,0 +1,38 @@
+<title>Side Trips</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="src/ui/styles.css">
+
+<header class="app-header">
+  <div class="wrap">
+    <h1 class="brand">Side Trips</h1>
+    <p class="brand-sub">From Sydney · Jan–May 2027</p>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="banners" id="banners" aria-live="polite"></div>
+  <section class="view" id="view">
+    <h2>Calendar</h2>
+    <p class="muted">Loading the semester calendar…</p>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="Sections">
+  <ul id="tabs">
+    <li><a href="#calendar">Calendar</a></li>
+    <li><a href="#ideas">Ideas</a></li>
+    <li><a href="#find">Find</a></li>
+    <li><a href="#trips">Trips</a></li>
+    <li><a href="#group">Group</a></li>
+  </ul>
+</nav>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module">
+  import { boot } from './src/app.js';
+  boot();
+</script>
