@@ -49,7 +49,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isRange = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum) && v[0] <= v[1];
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-  && new Date(Date.parse(v)).toISOString().slice(0, 10) === v;
+  && !Number.isNaN(Date.parse(v)) && new Date(Date.parse(v)).toISOString().slice(0, 10) === v;
 
 export function validateGuide(g) {
   const errors = [];

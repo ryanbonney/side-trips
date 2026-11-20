@@ -117,3 +117,11 @@ test('impossible dates rejected; tips cap 400', () => {
 test('buildDraftPrompt needs dates', () => {
   assert.throws(() => buildDraftPrompt({ ...trip, start: null, end: null }, byId('melbourne')), RangeError);
 });
+
+test('malformed dates return ok:false without throwing', () => {
+  for (const bad of ['2027-13-01', '2027-01-32']) {
+    const g = researched(); g.forDates.start = bad;
+    assert.doesNotThrow(() => validateGuide(g));
+    assert.equal(validateGuide(g).ok, false);
+  }
+});
