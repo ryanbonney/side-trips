@@ -13,3 +13,9 @@ What we found about cloud routines:
 Owner's decision: split the job in two, both on the Mac (see plan Task 11).
 - Reader: a subagent whose only tools are WebSearch and WebFetch, enforced by its agent definition.
 - Writer: a desktop scheduled task. It doesn't use web tools, it validates the reader's guide with `research/validate.mjs`, and it writes only `research/*` and `guides/*`.
+
+## Published planner (Task 10, 2026-11-20)
+Artifact: https://claude.ai/artifact/CvABQpKBoicLsjddsw3FDS
+- `settings/main` seeded with the UNSW 2027 calendar.
+- Checked at the 'interact' level (a friend): writes to `guides/`, `settings/` and another person's `votes/` are refused, and a write to `trips/` is allowed. Checked at the 'view' level: settings are readable.
+- The page wasn't clicked through as a signed-in viewer here, because the built-in browser isn't signed in to claude.ai. The owner should do a first pass: Join, mark a day, add an idea, vote, open the trip, tap Research.
