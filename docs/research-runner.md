@@ -19,3 +19,10 @@ Artifact: https://claude.ai/artifact/CvABQpKBoicLsjddsw3FDS
 - `settings/main` seeded with the UNSW 2027 calendar.
 - Checked at the 'interact' level (a friend): writes to `guides/`, `settings/` and another person's `votes/` are refused, and a write to `trips/` is allowed. Checked at the 'view' level: settings are readable.
 - The page wasn't clicked through as a signed-in viewer here, because the built-in browser isn't signed in to claude.ai. The owner should do a first pass: Join, mark a day, add an idea, vote, open the trip, tap Research.
+
+## Research run (Task 11, 2026-11-20) — BLOCKED at verification
+- Reader: `.claude/agents/web-reader.md` (tools: WebSearch, WebFetch; model: sonnet). Body = `research/reader-brief.md`.
+- Writer: scheduled task `trip-research-writer` (hourly, `0 * * * *`), prompt = `research/writer-task.md`. Currently **disabled**.
+- Validator: `node research/validate.mjs <file> <start> <end> <travellers> <tier>`; `--clean <file>` deletes inside `research/out/` only.
+- The scheduled-task tool has no field for a working folder or tool/permission restrictions. The task took the creating session's folder, `<another project folder>`, where the project-level `web-reader` agent doesn't exist. It must be re-created from a session whose primary folder is this project (or its folder changed in the app) before it can run.
+- Writer tool limits are instructions in the prompt only, not enforced. In the test run the writer used `grep` via Bash (the prompt allows only validate.mjs).
