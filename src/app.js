@@ -38,7 +38,6 @@ export function boot() {
   let userId = null;
   let canWrite = null;      // user.can('data.write'): true | false | null (unknown)
   let writeBlocked = false; // a well-formed write rejected invalid_argument this visit
-  let joinTried = false;
   let lastRoute = null;
 
   const ctx = {
@@ -101,17 +100,13 @@ export function boot() {
     if (route !== lastRoute) { lastRoute = route; globalThis.scrollTo?.(0, 0); }
   }
 
-  function maybeJoin() {
-    if (joinTried || ctx.viewOnly || !state || state.loading || !userId) return;
-    if (state.members && state.members[userId]) { joinTried = true; return; }
-    joinTried = true;
-    store.joinGroup().catch((e) => ctx.reportError(e));
-  }
+  // No auto-join: joining is a write, so it only happens when the person taps
+  // "Join the group" (Calendar and Group views).
 
   function attach(nextStore) {
     unsubscribe();
     store = nextStore;
-    unsubscribe = store.watchAll((s) => { state = s; render(); maybeJoin(); });
+    unsubscribe = store.watchAll((s) => { state = s; render(); });
   }
 
   globalThis.addEventListener('hashchange', render);
