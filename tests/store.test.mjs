@@ -1,0 +1,364 @@
+import { test, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createFakeDb } from './fake-db.mjs';
+import { createStore, DB_RULES, freeCountByDate, DEFAULT_SETTINGS } from '../src/store.js';
+import { UNSW_2027, DEFAULT_RANGE } from '../src/dates.js';
+
+const load = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
+const tick = () => new Promise((r) => setImmediate(r));
+
+function setup(uid = 'u1') {
+  const { db, ctl } = createFakeDb();
+  const store = createStore(db, uid);
+  return { db, ctl, store };
+}
+
+async function watching(store) {
+  let state;
+  const unsub = store.watchAll((s) => { state = s; });
+  await tick();
+  return { get: () => state, unsub };
+}
+
+test('DB_RULES is the exact rules array', () => {
+  assert.deepEqual(DB_RULES, [
+    { path: 'settings', read: 'view', write: 'admin' },
+    { path: 'members', read: 'view', write: 'owner' }, { path: 'members/{self}', read: 'view', write: 'interact' },
+    { path: 'availability', read: 'view', write: 'owner' }, { path: 'availability/{self}', read: 'view', write: 'interact' },
+    { path: 'votes', read: 'view', write: 'owner' }, { path: 'votes/{self}', read: 'view', write: 'interact' },
+    { path: 'trips', read: 'view', write: 'interact' },
+    { path: 'research', read: 'view', write: 'interact' },
+    { path: 'guides', read: 'view', write: 'owner' },
+  ]);
+});
+
+test('default settings come from code constants', () => {
+  assert.deepEqual(DEFAULT_SETTINGS, {
+    start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: UNSW_2027, defaultTier: 'shoestring', home: 'SYD',
+  });
+});
+
+test('createStore(null, null) is read-only, rejects writes, delivers defaults once', async () => {
+  const store = createStore(null, null);
+  assert.equal(store.readOnly, true);
+  const calls = [
+    () => store.joinGroup(), () => store.setDay('2027-03-24', 'free'), () => store.vote('t1', 'up'),
+    () => store.addTrip({ destId: 'melbourne' }), () => store.updateTrip('t1', { status: 'planned' }),
+    () => store.saveDraft('t1', load('guide-draft')), () => store.requestResearch('t1'),
+    () => store.updateSettings({ home: 'SYD' }),
+  ];
+  for (const c of calls) await assert.rejects(c(), { message: 'read-only' });
+  const seen = [];
+  const unsub = store.watchAll((s) => seen.push(s));
+  await tick();
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].settings, DEFAULT_SETTINGS);
+  for (const k of ['members', 'availability', 'votes', 'trips', 'research', 'guides']) assert.deepEqual(seen[0][k], {});
+  unsub();
+});
+
+test('a db with no user id is read-only too', async () => {
+  const { db } = createFakeDb();
+  const store = createStore(db, null);
+  assert.equal(store.readOnly, true);
+  await assert.rejects(store.vote('t1', 'up'), { message: 'read-only' });
+});
+
+test('watchAll subscribes once per collection and shares subscriptions', async () => {
+  const { ctl, store } = setup();
+  const a = store.watchAll(() => {});
+  const b = store.watchAll(() => {});
+  await tick();
+  assert.deepEqual([...ctl.subscriptions].sort(),
+    ['availability', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
+  a();
+  assert.equal(ctl.listenerCount(), 7);
+  b();
+  assert.equal(ctl.listenerCount(), 0);
+});
+
+test('watchAll maps collections into state and never writes', async () => {
+  const { ctl, store } = setup();
+  ctl.remoteSet('settings/main', { ...DEFAULT_SETTINGS, home: 'SYD', start: '2027-02-01' });
+  ctl.remoteSet('trips/t9', { destId: 'melbourne', status: 'idea' });
+  ctl.remoteSet('guides/t9', { kind: 'researched' });
+  ctl.remoteSet('votes/u2', { t9: 'up' });
+  const w = await watching(store);
+  const s = w.get();
+  assert.equal(s.settings.start, '2027-02-01');
+  assert.equal(s.trips.t9.destId, 'melbourne');
+  assert.equal(s.guides.t9.kind, 'researched');
+  assert.deepEqual(s.votes.u2, { t9: 'up' });
+  assert.equal(s.loading, false);
+  assert.equal(s.couldntLoad, false);
+  ctl.remoteSet('votes/u3', { t9: 'down' });
+  assert.equal(w.get().votes.u3.t9, 'down');
+  assert.equal(ctl.writes.length, 0, 'watching never writes');
+  w.unsub();
+});
+
+test('10 s load timer falls back to defaults with a couldnt-load flag', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { ctl, store } = setup();
+    ctl.silent = true;
+    const seen = [];
+    const unsub = store.watchAll((s) => seen.push(s));
+    await tick();
+    assert.equal(seen.at(-1).loading, true);
+    mock.timers.tick(9999);
+    assert.equal(seen.at(-1).couldntLoad, false);
+    mock.timers.tick(1);
+    assert.equal(seen.at(-1).loading, false);
+    assert.equal(seen.at(-1).couldntLoad, true);
+    assert.deepEqual(seen.at(-1).settings, DEFAULT_SETTINGS);
+    ctl.flush();
+    assert.equal(seen.at(-1).couldntLoad, false);
+    unsub();
+  } finally { mock.timers.reset(); }
+});
+
+test('timer is cleared once data arrives', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { store } = setup();
+    const seen = [];
+    const unsub = store.watchAll((s) => seen.push(s));
+    await tick();
+    const n = seen.length;
+    mock.timers.tick(20000);
+    assert.equal(seen.length, n, 'no emission after timer would have fired');
+    assert.equal(seen.at(-1).couldntLoad, false);
+    unsub();
+  } finally { mock.timers.reset(); }
+});
+
+test('an onSnapshot error ends loading with the couldnt-load flag', async () => {
+  const { ctl, store } = setup();
+  ctl.failCollection.set('trips', 'revoked');
+  const w = await watching(store);
+  assert.equal(w.get().loading, false);
+  assert.equal(w.get().couldntLoad, true);
+  w.unsub();
+});
+
+test('fromCache snapshots do not end loading', async () => {
+  const { ctl, store } = setup();
+  ctl.fromCache = true;
+  const w = await watching(store);
+  assert.equal(w.get().loading, true);
+  ctl.fromCache = false;
+  ctl.flush();
+  assert.equal(w.get().loading, false);
+  w.unsub();
+});
+
+test('vote writes only votes/<self>; null removes my vote', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('votes/u2', { t1: 'down' });
+  const w = await watching(store);
+  await store.vote('t1', 'up');
+  await store.vote('t2', 'meh');
+  assert.deepEqual(ctl.writes.map((x) => x.path), ['votes/u1', 'votes/u1']);
+  assert.deepEqual(w.get().votes.u1, { t1: 'up', t2: 'meh' });
+  await store.vote('t1', null);
+  assert.deepEqual(w.get().votes.u1, { t2: 'meh' });
+  assert.deepEqual(w.get().votes.u2, { t1: 'down' });
+  assert.ok(ctl.writes.every((x) => x.path === 'votes/u1'));
+  await assert.rejects(store.vote('t1', 'maybe'), TypeError);
+  w.unsub();
+});
+
+test('vote and setDay skip unchanged writes', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await store.vote('t1', 'up');
+  await store.vote('t1', 'up');
+  await store.vote('t9', null);
+  await store.setDay('2027-03-24', 'busy');
+  await store.setDay('2027-03-24', 'busy');
+  assert.equal(ctl.writes.length, 2);
+  w.unsub();
+});
+
+test('writes to one doc run one at a time and none are lost', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await Promise.all([store.vote('a', 'up'), store.vote('b', 'down'), store.vote('c', 'meh')]);
+  assert.deepEqual(ctl.docs.get('votes/u1'), { a: 'up', b: 'down', c: 'meh' });
+  w.unsub();
+});
+
+test('vote works without watchAll (reads my doc first)', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('votes/u1', { t0: 'down' });
+  await store.vote('t1', 'up');
+  assert.deepEqual(ctl.docs.get('votes/u1'), { t0: 'down', t1: 'up' });
+});
+
+test('setDay writes only availability/<self>', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await store.setDay('2027-03-24', 'busy');
+  await store.setDay('2027-03-25', 'free');
+  assert.ok(ctl.writes.every((x) => x.path === 'availability/u1'));
+  assert.deepEqual(w.get().availability.u1, { overrides: { '2027-03-24': 'busy', '2027-03-25': 'free' } });
+  await assert.rejects(store.setDay('2027-03-24', 'maybe'), TypeError);
+  await assert.rejects(store.setDay('24/03/2027', 'free'), TypeError);
+  w.unsub();
+});
+
+test('joinGroup writes members/<self> once', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await store.joinGroup();
+  await store.joinGroup();
+  assert.deepEqual(ctl.writes.map((x) => x.path), ['members/u1']);
+  assert.match(w.get().members.u1.joinedAt, /^\d{4}-\d{2}-\d{2}T/);
+  w.unsub();
+});
+
+test('addTrip creates an idea trip with defaults', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne', start: '2027-03-20', end: '2027-03-23', tags: ['food'] });
+  assert.equal(typeof id, 'string');
+  const t = w.get().trips[id];
+  assert.equal(t.destId, 'melbourne');
+  assert.equal(t.start, '2027-03-20');
+  assert.equal(t.end, '2027-03-23');
+  assert.equal(t.status, 'idea');
+  assert.deepEqual(t.travellers, ['u1']);
+  assert.equal(t.tier, 'shoestring');
+  assert.deepEqual(t.tags, ['food']);
+  assert.equal(t.createdBy, 'u1');
+  assert.match(t.createdAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(t.draft, undefined);
+  assert.deepEqual(ctl.writes.map((x) => x.path), [`trips/${id}`]);
+  const id2 = await store.addTrip({ destId: 'melbourne' });
+  assert.equal(w.get().trips[id2].start, null);
+  assert.equal(w.get().trips[id2].end, null);
+  w.unsub();
+});
+
+test('addTrip uses the settings default tier', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('settings/main', { ...DEFAULT_SETTINGS, defaultTier: 'mid' });
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne' });
+  assert.equal(w.get().trips[id].tier, 'mid');
+  w.unsub();
+});
+
+test('addTrip validates its input', async () => {
+  const { store } = setup('u1');
+  await assert.rejects(store.addTrip({ destId: 'melbourne', start: '2027-03-23', end: '2027-03-20' }), RangeError);
+  await assert.rejects(store.addTrip({ destId: 'atlantis' }), TypeError);
+  await assert.rejects(store.addTrip({ destId: 'melbourne', start: '2027-03-23' }), TypeError);
+});
+
+test('updateTrip allows only the editable keys', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne' });
+  await assert.rejects(store.updateTrip(id, { draft: { kind: 'draft' } }), TypeError);
+  await assert.rejects(store.updateTrip(id, { createdBy: 'u2' }), TypeError);
+  await assert.rejects(store.updateTrip(id, { status: 'cancelled' }), TypeError);
+  await assert.rejects(store.updateTrip(id, { tier: 'luxury' }), TypeError);
+  await assert.rejects(store.updateTrip(id, { start: '2027-03-23', end: '2027-03-20' }), RangeError);
+  await assert.rejects(store.updateTrip('nope', { status: 'planned' }), Error);
+  const before = ctl.writes.length;
+  await store.updateTrip(id, { status: 'planned', start: '2027-03-20', end: '2027-03-22', travellers: ['u1', 'u2'], tier: 'mid', tags: ['beach'], destId: 'melbourne' });
+  const t = w.get().trips[id];
+  assert.equal(t.status, 'planned');
+  assert.deepEqual(t.travellers, ['u1', 'u2']);
+  assert.equal(t.createdBy, 'u1');
+  assert.equal(ctl.writes.length, before + 1);
+  await store.updateTrip(id, { status: 'planned' });
+  assert.equal(ctl.writes.length, before + 1, 'no write when nothing changed');
+  w.unsub();
+});
+
+test('saveDraft stores a valid draft on the trip only', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne', start: '2027-03-20', end: '2027-03-23' });
+  const draft = load('guide-draft');
+  await store.saveDraft(id, draft);
+  assert.deepEqual(w.get().trips[id].draft, draft);
+  assert.equal(w.get().trips[id].status, 'idea');
+  await assert.rejects(store.saveDraft(id, load('guide-researched')), TypeError);
+  await assert.rejects(store.saveDraft(id, { kind: 'draft' }), TypeError);
+  assert.ok(ctl.writes.every((x) => x.path.startsWith('trips/')));
+  w.unsub();
+});
+
+test('requestResearch: already-open while queued/researching, queued again after done/failed', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne' });
+  assert.equal(await store.requestResearch(id), 'queued');
+  assert.equal(w.get().research[id].state, 'queued');
+  assert.equal(await store.requestResearch(id), 'already-open');
+  ctl.remoteSet(`research/${id}`, { state: 'researching' });
+  assert.equal(await store.requestResearch(id), 'already-open');
+  ctl.remoteSet(`research/${id}`, { state: 'done' });
+  assert.equal(await store.requestResearch(id), 'queued');
+  ctl.remoteSet(`research/${id}`, { state: 'failed', reason: 'x' });
+  assert.equal(await store.requestResearch(id), 'queued');
+  assert.equal(w.get().research[id].reason, undefined);
+  assert.ok(ctl.writes.every((x) => !x.path.startsWith('guides')));
+  w.unsub();
+});
+
+test('updateSettings merges allowed keys into settings/main', async () => {
+  const { ctl, store } = setup('u1');
+  await assert.rejects(store.updateSettings({ start: '2027-02-01' }), { message: 'settings-missing' });
+  ctl.remoteSet('settings/main', { ...DEFAULT_SETTINGS });
+  const w = await watching(store);
+  await store.updateSettings({ start: '2027-02-01' });
+  assert.equal(w.get().settings.start, '2027-02-01');
+  assert.deepEqual(ctl.writes.map((x) => x.path), ['settings/main']);
+  await assert.rejects(store.updateSettings({ owner: 'me' }), TypeError);
+  await assert.rejects(store.updateSettings({ end: '2027-01-01' }), RangeError);
+  await assert.rejects(store.updateSettings({ defaultTier: 'luxury' }), TypeError);
+  w.unsub();
+});
+
+test('freeCountByDate: 3 members, one busy override on 2027-03-24 counts 2', () => {
+  const state = {
+    settings: DEFAULT_SETTINGS,
+    members: { a: {}, b: {}, c: {} },
+    availability: { b: { overrides: { '2027-03-24': 'busy' } }, c: { overrides: { '2027-03-02': 'free' } } },
+  };
+  const counts = freeCountByDate(state, UNSW_2027, ['a', 'b', 'c']);
+  assert.equal(counts['2027-03-24'], 2);
+  assert.equal(counts['2027-03-25'], 3);
+  assert.equal(counts['2027-03-02'], 1, 'weekday in term: only the free override');
+  assert.equal(Object.keys(counts).length, 151);
+  assert.equal(freeCountByDate(state, UNSW_2027)['2027-03-24'], 2, 'defaults to every member');
+});
+
+test('src/store.js never writes guides/', () => {
+  const src = readFileSync(new URL('../src/store.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /['"`]guides\//);
+  assert.doesNotMatch(src, /doc\(\s*['"`]guides/);
+});
+
+test('no store method writes under guides/', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('settings/main', { ...DEFAULT_SETTINGS });
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne', start: '2027-03-20', end: '2027-03-23' });
+  await store.joinGroup();
+  await store.setDay('2027-03-24', 'busy');
+  await store.vote(id, 'up');
+  await store.updateTrip(id, { status: 'planned' });
+  await store.saveDraft(id, load('guide-draft'));
+  await store.requestResearch(id);
+  await store.updateSettings({ home: 'SYD', end: '2027-05-30' });
+  assert.ok(ctl.writes.length >= 8);
+  assert.ok(ctl.writes.every((x) => !x.path.startsWith('guides')));
+  w.unsub();
+});
