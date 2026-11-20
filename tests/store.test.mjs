@@ -362,3 +362,86 @@ test('no store method writes under guides/', async () => {
   assert.ok(ctl.writes.every((x) => !x.path.startsWith('guides')));
   w.unsub();
 });
+
+test('writes are not based on a fromCache snapshot', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('votes/u1', { t0: 'down' });
+  ctl.fromCache = true;
+  const w = await watching(store);
+  assert.equal(w.get().loading, true);
+  ctl.hiddenSet('votes/u1', { t0: 'down', t5: 'up' }); // voted on another device, not yet delivered
+  await store.vote('t1', 'up');
+  assert.deepEqual(ctl.docs.get('votes/u1'), { t0: 'down', t5: 'up', t1: 'up' });
+  ctl.hiddenSet('availability/u1', { overrides: { '2027-03-25': 'busy' } });
+  await store.setDay('2027-03-24', 'busy');
+  assert.deepEqual(ctl.docs.get('availability/u1').overrides, { '2027-03-24': 'busy', '2027-03-25': 'busy' });
+  w.unsub();
+});
+
+test('writes are not based on a dead listener snapshot', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('votes/u1', { t0: 'down' });
+  const w = await watching(store);
+  ctl.killCollection('votes', 'unavailable');
+  assert.equal(w.get().couldntLoad, true);
+  ctl.hiddenSet('votes/u1', { t0: 'down', t5: 'up' });
+  await store.vote('t1', 'up');
+  assert.deepEqual(ctl.docs.get('votes/u1'), { t0: 'down', t5: 'up', t1: 'up' });
+  w.unsub();
+});
+
+test('saveDraft touches only draft and leaves no stale draft keys', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  const id = await store.addTrip({ destId: 'melbourne', start: '2027-03-20', end: '2027-03-23' });
+  const draft = load('guide-draft');
+  // A teammate's edit that this page has not received yet.
+  ctl.hiddenSet(`trips/${id}`, { ...ctl.docs.get(`trips/${id}`), status: 'planned', travellers: ['u1', 'u2'], tier: 'mid',
+    draft: { ...draft, stale: { a: 1 } } });
+  const before = ctl.writes.length;
+  await store.saveDraft(id, draft);
+  const t = ctl.docs.get(`trips/${id}`);
+  assert.equal(t.status, 'planned');
+  assert.deepEqual(t.travellers, ['u1', 'u2']);
+  assert.equal(t.tier, 'mid');
+  assert.deepEqual(t.draft, draft, 'no stale nested keys');
+  const mine = ctl.writes.slice(before);
+  assert.ok(mine.every((x) => x.op === 'update' && Object.keys(x.data).join() === 'draft'));
+  w.unsub();
+});
+
+test('tags must be a real array', async () => {
+  const { store } = setup('u1');
+  await assert.rejects(store.addTrip({ destId: 'melbourne', tags: 'food' }), TypeError);
+  const id = await store.addTrip({ destId: 'melbourne' });
+  await assert.rejects(store.updateTrip(id, { tags: 'food' }), TypeError);
+});
+
+test('freeCountByDate accepts a members Record', () => {
+  const state = {
+    settings: DEFAULT_SETTINGS,
+    members: { a: {}, b: {}, c: {} },
+    availability: { b: { overrides: { '2027-03-24': 'busy' } } },
+  };
+  assert.equal(freeCountByDate(state, UNSW_2027, state.members)['2027-03-24'], 2);
+  assert.equal(freeCountByDate(state, UNSW_2027, { a: {} })['2027-03-24'], 1);
+});
+
+test('one throwing listener does not block the others', async () => {
+  const { ctl, store } = setup('u1');
+  const errs = [];
+  const orig = console.error;
+  const origReport = globalThis.reportError;
+  globalThis.reportError = (e) => errs.push(e);
+  console.error = (e) => errs.push(e);
+  try {
+    let got;
+    const a = store.watchAll(() => { throw new Error('boom'); });
+    const b = store.watchAll((s) => { got = s; });
+    await tick();
+    ctl.remoteSet('trips/t1', { destId: 'melbourne' });
+    assert.equal(got.trips.t1.destId, 'melbourne');
+    assert.ok(errs.length > 0);
+    a(); b();
+  } finally { console.error = orig; globalThis.reportError = origReport; }
+});

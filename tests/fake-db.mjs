@@ -83,6 +83,14 @@ export function createFakeDb() {
     docs.set(path, clone(body));
     notify(path.slice(0, path.lastIndexOf('/')));
   };
+  // Change a document on "another device" without delivering it to this page's listeners.
+  ctl.hiddenSet = (path, body) => { docs.set(path, clone(body)); };
+  // Terminate this collection's listeners with an error (e.g. 'revoked' or host 'unavailable').
+  ctl.killCollection = (collection, code = 'unavailable') => {
+    for (const l of listeners) {
+      if (l.active && l.collection === collection) { l.active = false; if (l.error) l.error(dbError(code)); }
+    }
+  };
   // Deliver a confirmed snapshot to every listener (e.g. after a silent period).
   ctl.flush = () => { const s = ctl.silent; ctl.silent = false; for (const l of listeners) if (l.active) l.next(querySnap(l.collection)); ctl.silent = s; };
 

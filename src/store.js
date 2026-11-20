@@ -73,7 +73,10 @@ function emptyState() {
   };
 }
 
-export function freeCountByDate(state, periods, memberIds = Object.keys(state.members || {})) {
+// members: an array of user ids, or a members Record (its keys are used). Defaults to
+// state.members. Free on a date = override 'free', or no override and isFreeByDefault.
+export function freeCountByDate(state, periods, members = state.members || {}) {
+  const memberIds = Array.isArray(members) ? members : Object.keys(members || {});
   const s = state.settings || DEFAULT_SETTINGS;
   const out = {};
   for (const date of daysIn(s.start, s.end)) {
@@ -92,7 +95,6 @@ export function createStore(db, userId) {
   const readOnly = !db || !userId;
   const listeners = new Set();
   const data = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
-  const seen = Object.fromEntries(COLLECTIONS.map((c) => [c, false])); // any snapshot delivered
   const done = Object.fromEntries(COLLECTIONS.map((c) => [c, false])); // confirmed or errored
   const failed = Object.fromEntries(COLLECTIONS.map((c) => [c, false]));
   let unsubs = null;
@@ -112,7 +114,13 @@ export function createStore(db, userId) {
     return s;
   }
 
-  const emit = () => { const s = snapshotState(); for (const cb of listeners) cb(s); };
+  // One throwing listener must not stop the others from getting the state.
+  function deliver(cb, s) {
+    try { cb(s); } catch (e) {
+      if (typeof globalThis.reportError === 'function') globalThis.reportError(e); else console.error(e);
+    }
+  }
+  const emit = () => { const s = snapshotState(); for (const cb of listeners) deliver(cb, s); };
 
   function settle() {
     if (timer && COLLECTIONS.every((c) => done[c])) { clearTimeout(timer); timer = null; }
@@ -126,7 +134,6 @@ export function createStore(db, userId) {
       const next = {};
       for (const d of snap.docs) if (d.exists) next[d.id] = d.data();
       data[c] = next;
-      seen[c] = true;
       if (!snap.metadata.fromCache) done[c] = true;
       settle();
       emit();
@@ -142,22 +149,23 @@ export function createStore(db, userId) {
     if (unsubs) unsubs.forEach((u) => u());
     unsubs = null;
     if (timer) { clearTimeout(timer); timer = null; }
-    for (const c of COLLECTIONS) { seen[c] = false; done[c] = false; failed[c] = false; }
+    for (const c of COLLECTIONS) { done[c] = false; failed[c] = false; }
   }
 
   function watchAll(cb) {
     listeners.add(cb);
     if (db && !unsubs) subscribe();
-    cb(snapshotState());
+    deliver(cb, snapshotState());
     return () => {
       if (!listeners.delete(cb)) return;
       if (listeners.size === 0 && unsubs) unsubscribe();
     };
   }
 
-  // Latest body of one document: from the live snapshot when watching, else read once.
+  // Latest body of one document. Use the live snapshot only when it is confirmed (fromCache:false)
+  // and its listener is still alive; otherwise (cached copy, dead listener, not watching) read once.
   async function readDoc(c, id) {
-    if (unsubs && seen[c]) return data[c][id];
+    if (unsubs && done[c] && !failed[c]) return data[c][id];
     const snap = await db.doc(`${c}/${id}`).get();
     return snap.exists ? snap.data() : undefined;
   }
@@ -205,6 +213,7 @@ export function createStore(db, userId) {
   });
 
   const addTrip = guard(async ({ destId, start = null, end = null, tags = [] } = {}) => {
+    if (!Array.isArray(tags)) throw new TypeError('tags must be a list of strings');
     const settings = { ...DEFAULT_SETTINGS, ...((await readDoc('settings', SETTINGS_ID)) || {}) };
     const trip = {
       destId, start, end, status: 'idea', travellers: [userId],
@@ -231,8 +240,11 @@ export function createStore(db, userId) {
     });
   });
 
-  // The draft goes only through here. A full set, so no stale keys of an older draft survive
-  // update()'s recursive merge.
+  // The draft goes only through here, and it touches only the `draft` field, so a teammate's
+  // concurrent edit to status, dates, travellers or tier is never overwritten. update() merges
+  // nested objects recursively, so the draft is first cleared to null (a scalar, which
+  // replaces wholesale); then the new draft lands on null and no keys of the old one survive.
+  // Readers may briefly see draft: null between the two writes.
   const saveDraft = guard(async (tripId, guide) => {
     if (!guide || guide.kind !== 'draft') throw new TypeError("guide kind must be 'draft'");
     const v = validateGuide(guide);
@@ -241,12 +253,20 @@ export function createStore(db, userId) {
       const base = await readDoc('trips', tripId);
       if (!base) throw new Error('no-such-trip');
       if (same(base.draft, guide)) return;
-      await db.doc(`trips/${tripId}`).set({ ...base, draft: JSON.parse(JSON.stringify(guide)) });
+      const ref = db.doc(`trips/${tripId}`);
+      // Always clear: our snapshot may be behind a draft someone else just saved.
+      await ref.update({ draft: null });
+      await ref.update({ draft: JSON.parse(JSON.stringify(guide)) });
     });
   });
 
   const requestResearch = guard(async (tripId) => {
     if (!(await readDoc('trips', tripId))) throw new Error('no-such-trip');
+    // get-then-set is not atomic. The race is benign here: the page writes only when it read
+    // done/failed/absent, and the research writer never touches a request in those states. It
+    // moves queued -> researching -> done|failed with a version-pinned update (if_version), so a
+    // re-queue landing mid-run makes the writer's pinned update fail rather than be lost. Two
+    // pages re-queuing at once both write the same 'queued' body. No acquire() lease needed.
     return serial(`research/${tripId}`, async () => {
       const ref = db.doc(`research/${tripId}`);
       const snap = await ref.get();
