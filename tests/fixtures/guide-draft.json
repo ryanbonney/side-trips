@@ -1,0 +1,170 @@
+{
+  "kind": "draft",
+  "generatedAt": "2026-11-19T02:00:00.000Z",
+  "forDates": {
+    "start": "2027-03-20",
+    "end": "2027-03-22"
+  },
+  "travellers": 4,
+  "tier": "shoestring",
+  "gettingThere": [
+    {
+      "mode": "Flight Sydney to Melbourne (budget carrier)",
+      "time": "1h 35m",
+      "priceRange": [
+        130,
+        280
+      ],
+      "tradeoff": "Cheapest if booked early, but baggage is extra and Tullamarine is 25 minutes from the CBD."
+    },
+    {
+      "mode": "Overnight coach",
+      "time": "12h",
+      "priceRange": [
+        60,
+        110
+      ],
+      "tradeoff": "Very cheap and saves a hostel night, but you lose most of a day and sleep badly."
+    },
+    {
+      "mode": "Train and coach via Albury",
+      "time": "11h",
+      "priceRange": [
+        75,
+        130
+      ],
+      "tradeoff": "More comfortable than the coach, but slower than flying and timetables are thin."
+    }
+  ],
+  "stayAreas": [
+    {
+      "area": "CBD",
+      "why": "Walkable to trams, laneways and Southern Cross for the airport bus."
+    },
+    {
+      "area": "Fitzroy",
+      "why": "Cafes, bars and street art, with trams into the city."
+    },
+    {
+      "area": "St Kilda",
+      "why": "Beachside and relaxed, a tram ride from the centre."
+    }
+  ],
+  "stays": [
+    {
+      "tier": "shoestring",
+      "type": "Hostel dorm bed",
+      "priceNight": [
+        35,
+        60
+      ],
+      "tradeoff": "Cheapest and social, but shared rooms and little privacy."
+    },
+    {
+      "tier": "mid",
+      "type": "Apartment for 4",
+      "priceNight": [
+        170,
+        300
+      ],
+      "tradeoff": "Better value split four ways, but further from the nightlife and cleaning fees apply."
+    },
+    {
+      "tier": "comfort",
+      "type": "Hotel room",
+      "priceNight": [
+        190,
+        340
+      ],
+      "tradeoff": "Comfortable and central, but you need two rooms for four people."
+    }
+  ],
+  "seeDo": [
+    {
+      "name": "Queen Victoria Market",
+      "why": "Cheap food and souvenirs under one roof.",
+      "tradeoff": "Busy on weekends and closed some days.",
+      "price": "Free entry",
+      "day": 1
+    },
+    {
+      "name": "Laneway street art tour",
+      "why": "Hosier Lane and AC/DC Lane are free to wander.",
+      "tradeoff": "Crowded at peak times and murals change.",
+      "price": "Free",
+      "day": 1
+    },
+    {
+      "name": "Royal Botanic Gardens",
+      "why": "Large, free and good for a slow afternoon.",
+      "tradeoff": "Little shade on hot days.",
+      "price": "Free",
+      "day": 2
+    },
+    {
+      "name": "NGV International",
+      "why": "Major art museum with free permanent collection.",
+      "tradeoff": "Special exhibitions cost extra.",
+      "price": "Free to $30",
+      "day": 2
+    }
+  ],
+  "eat": [
+    {
+      "name": "Lygon Street Italian",
+      "why": "Classic cheap pasta and pizza in Carlton.",
+      "tradeoff": "Tourist prices on the main strip.",
+      "price": "$15 to $28",
+      "day": 1
+    },
+    {
+      "name": "Chinatown dumpling houses",
+      "why": "Filling meals for under $20.",
+      "tradeoff": "Queues at dinner time.",
+      "price": "$12 to $22",
+      "day": 2
+    },
+    {
+      "name": "Smith Street cafes",
+      "why": "Good brunch spots in Collingwood.",
+      "tradeoff": "Weekend waits are long.",
+      "price": "$18 to $30",
+      "day": 3
+    }
+  ],
+  "nightlife": [
+    {
+      "name": "Fitzroy pubs",
+      "why": "Relaxed bars along Brunswick Street.",
+      "tradeoff": "Loud and crowded Saturday night.",
+      "price": "$8 to $14 a drink",
+      "day": 2
+    },
+    {
+      "name": "Laneway bars in the CBD",
+      "why": "Hidden small bars for a cheap night out.",
+      "tradeoff": "Hard to find and some have door policies.",
+      "price": "$10 to $18 a drink",
+      "day": 2
+    }
+  ],
+  "days": [
+    {
+      "day": 1,
+      "plan": "Fly in, drop bags at the hostel, then Queen Victoria Market and the laneways. Dinner in Chinatown."
+    },
+    {
+      "day": 2,
+      "plan": "Botanic Gardens and NGV in the day, then Fitzroy pubs in the evening."
+    },
+    {
+      "day": 3,
+      "plan": "Brunch on Smith Street, a last wander along the Yarra, then head to the airport."
+    }
+  ],
+  "tips": [
+    "Myki card for trams, free tram zone in the CBD.",
+    "Book flights at least three weeks ahead."
+  ],
+  "sources": []
+}
