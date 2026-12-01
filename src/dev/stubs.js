@@ -4,8 +4,8 @@
 //   friend-new    empty planner, viewer is a friend
 //   owner-sydney  the legacy Sydney settings doc, viewer is the owner
 //   owner-boston  a set-up USD planner (home BOS, no research): the viewer is the owner flying from
-//                 JFK, a friend flies from BOS; one trip (suggested by the owner) and one friend's
-//                 alternative. Open #trip/t-portland.
+//                 JFK, a friend flies from BOS; one trip (suggested by the owner), a friend's alternative and
+//                 the viewer's own alternative to a now-hidden place. Open #trip/t-portland.
 //   sydney        the legacy Sydney doc with one Melbourne trip (research on, AUD). Open #trip/t-melb.
 // Writes are kept on window.__stubWrites for inspection.
 import { createFakeDb } from './fake-db.js';
@@ -60,6 +60,9 @@ function bostonSeed() {
     'members/u-friend': { displayName: 'Sam', homeCity: 'Boston', homeAirport: 'BOS', joinedAt: '2026-11-28T11:00:00Z' },
     'trips/t-portland': trip,
     'votes/u-friend': { 't-portland': 'alt' },
+    // The viewer's own alternative points at a place the owner has since hidden.
+    'destinations/salem-ef56': { ...asDoc(place('Salem', 'Massachusetts', null, 'train', 40, [70, 120])), hidden: true },
+    'alts/u-owner': { 't-portland': { start: null, end: null, destId: 'salem-ef56', note: 'Closer, no flights', createdAt: '2026-11-29T13:00:00Z' } },
     'alts/u-friend': { 't-portland': { start: '2027-04-10', end: '2027-04-12', destId: 'montreal-cd34', note: 'Montreal is cheaper in April <b>really</b>', createdAt: '2026-11-29T12:00:00Z' } },
   };
 }

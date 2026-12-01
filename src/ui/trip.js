@@ -243,7 +243,7 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
 
   root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx), linksCard(id, trip, dest, state, ctx, uid, rerender));
   if (!override) {
-    const prompt = { homeCity: config.homeCity || 'Sydney', currency, airports: travellerAirports(trip, members, config) };
+    const prompt = { homeCity: config.homeCity || '', currency, airports: travellerAirports(trip, members, config) };
     const card = researchCard({ tripId: id, trip, dest, guide, request, store, ctx, rerender, prompt });
     if (card) root.append(card);
   }

@@ -4,7 +4,9 @@
 // Friend text (notes, names, place names) goes in as textContent through el().
 import { el, clear, toast, inlineError } from './dom.js';
 import { displayNames } from './me.js';
-import { altsFor, altProposal, altBackerIds, canUseAlt, checkAlt, useAltError, myVote, NOTE_MAX } from './trip-logic.js';
+import {
+  altsFor, altProposal, altBackerIds, canUseAlt, checkAlt, useAltError, backAltError, altPlaceUsable, myVote, NOTE_MAX,
+} from './trip-logic.js';
 
 // Kept across re-renders: the open form and its unsaved values, and which alternative is asking to switch.
 const form = { tripId: null, open: false, start: '', end: '', destId: '', note: '', busy: false };
@@ -12,7 +14,7 @@ const ui = { confirm: null, error: null }; // confirm/error keys are `${tripId}:
 
 const placeName = (ctx, id) => (id ? ctx.placeById(id)?.name || null : null);
 // "Use this" accepts only places still offered in this planner (hidden or deleted ones are refused).
-const placeExists = (ctx) => (id) => (ctx.places || []).some((p) => p && p.id === id);
+const placeExists = (ctx) => (id) => altPlaceUsable({ destId: id }, ctx.places);
 
 /** Opens (or closes) my alternative form for this trip, prefilled from my saved alternative. */
 export function toggleAltForm(tripId, state, uid) {
@@ -33,13 +35,21 @@ export function altFormCard(tripId, trip, state, store, ctx, uid, rerender) {
   const errBox = el('div', {});
   const start = el('input', { type: 'date', id: 'alt-start', value: form.start });
   const end = el('input', { type: 'date', id: 'alt-end', value: form.end, min: form.start || null });
+  const offered = (ctx.places || []).filter((p) => p && p.id !== trip.destId);
+  // My saved place may since have been hidden: keep it selected (but not pickable) so saving doesn't drop it.
+  const stale = form.destId && !offered.some((p) => p.id === form.destId)
+    ? el('option', { value: form.destId, selected: true, disabled: true }, `${placeName(ctx, form.destId) || 'A place'} (no longer offered)`) : null;
   const place = el('select', { id: 'alt-place' },
     el('option', { value: '', selected: !form.destId }, 'Same place'),
-    (ctx.places || []).filter((p) => p && p.id !== trip.destId)
-      .map((p) => el('option', { value: p.id, selected: form.destId === p.id }, `${p.name} (${p.region})`)));
+    stale,
+    offered.map((p) => el('option', { value: p.id, selected: form.destId === p.id }, `${p.name} (${p.region})`)));
   const note = el('textarea', { id: 'alt-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'e.g. cheap flights that weekend' });
   note.value = form.note;
-  const sync = () => { form.start = start.value; form.end = end.value; form.destId = place.value; form.note = note.value; };
+  // A disabled option reads as value '' even while selected, so a still-selected stale place is kept as is.
+  const sync = () => {
+    form.start = start.value; form.end = end.value; form.note = note.value;
+    form.destId = stale && stale.selected ? form.destId : place.value;
+  };
   for (const input of [start, end, place, note]) { input.addEventListener('input', sync); input.addEventListener('change', sync); }
   start.addEventListener('change', () => { end.min = start.value || ''; });
 
@@ -89,6 +99,7 @@ function altItem({ entry, tripId, trip, store, ctx, uid, isOwner, names, rerende
   const { author, alt, backers } = entry;
   const key = `${tripId}:${author}`;
   const proposal = altProposal(alt, placeName(ctx, alt.destId));
+  const usable = altPlaceUsable(alt, ctx.places);
   const count = altBackerIds(entry).length;
   const name = el('strong', {}, names[author]?.name || '…');
   const canWrite = !!(uid && !ctx.viewOnly);
@@ -105,13 +116,13 @@ function altItem({ entry, tripId, trip, store, ctx, uid, isOwner, names, rerende
       ui.error = null;
       Promise.resolve().then(() => store.backAlt(tripId, author, !backing))
         .catch((e) => {
-          const msg = e instanceof TypeError ? 'That suggestion was withdrawn.' : null;
+          const msg = backAltError(e);
           if (msg) { ui.error = { key, msg }; rerender(); } else ctx.reportError(e);
         });
     },
   }, `I’d go for this ${count}`) : el('span', { class: 'vote', 'aria-label': `Would go: ${count}` }, `${count} would go`);
 
-  const use = canWrite && canUseAlt(trip, uid, isOwner) ? (asking
+  const use = canWrite && usable && canUseAlt(trip, uid, isOwner) ? (asking
     ? el('div', { class: 'confirm-inline' },
       el('p', {}, `Switch this trip to ${proposal}?`),
       el('div', { class: 'row' },
@@ -121,9 +132,9 @@ function altItem({ entry, tripId, trip, store, ctx, uid, isOwner, names, rerende
             Promise.resolve().then(() => store.useAlt(tripId, author, placeExists(ctx)))
               .then(() => { ui.confirm = null; ui.error = null; toast('Trip switched.'); })
               .catch((e) => {
-                const msg = useAltError(e);
                 ui.confirm = null;
-                if (msg) ui.error = { key, msg }; else ctx.reportError(e);
+                ui.error = { key, msg: useAltError(e) };
+                if (e && e.code) ctx.reportError(e); // a database refusal also goes through the shared handler
               })
               .finally(rerender);
           },
@@ -133,7 +144,7 @@ function altItem({ entry, tripId, trip, store, ctx, uid, isOwner, names, rerende
 
   return el('li', { class: 'alt' },
     el('p', {}, name, author === uid ? el('span', { class: 'muted' }, ' (you)') : null, ' suggests'),
-    el('p', { class: 'alt-proposal' }, proposal),
+    el('p', { class: 'alt-proposal' }, proposal, usable ? null : el('span', { class: 'muted' }, ' (no longer offered)')),
     typeof alt.note === 'string' && alt.note.trim() ? el('p', { class: 'small alt-note' }, alt.note) : null,
     el('div', { class: 'row alt-actions' }, back, asking ? null : use),
     asking ? use : null,
@@ -143,6 +154,10 @@ function altItem({ entry, tripId, trip, store, ctx, uid, isOwner, names, rerende
 /** Everyone's alternatives for one trip, most backed first. Null when there are none. */
 export function altsCard({ tripId, trip, state, store, ctx, uid, isOwner, rerender }) {
   const entries = altsFor(state, tripId);
+  // Forget a confirm or error left over from an alternative that has since gone.
+  const keys = new Set(entries.map((e) => `${tripId}:${e.author}`));
+  if (ui.confirm && ui.confirm.startsWith(`${tripId}:`) && !keys.has(ui.confirm)) ui.confirm = null;
+  if (ui.error && ui.error.key.startsWith(`${tripId}:`) && !keys.has(ui.error.key)) ui.error = null;
   if (!entries.length) return null;
   const ids = [...new Set(entries.map((e) => e.author))];
   const names = {};

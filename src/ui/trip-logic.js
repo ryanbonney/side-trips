@@ -303,9 +303,25 @@ export function originCity(airport, trip, members, config) {
   return typeof config?.homeCity === 'string' ? config.homeCity : '';
 }
 
-/** Inline words for a failed "Use this", or null when the caller should report it as a write error. */
+// The store's own reasons a "Use this" can be refused (store.useAlt), shown as written.
+const USE_ALT_REASONS = ['those dates are not valid any more', 'that place is not available any more', 'that alternative has nothing to use'];
+export const USE_ALT_FAILED = 'Couldn’t switch this trip. Try again.';
+const WITHDRAWN = 'That suggestion was withdrawn.';
+
+/** Inline words for a failed "Use this": a known reason, else a generic line. Never echoes other error text. */
 export function useAltError(e) {
-  if (e instanceof Error && e.message === 'alt-gone') return 'That suggestion was withdrawn.';
-  if (e instanceof TypeError && e.message) return `${e.message[0].toUpperCase()}${e.message.slice(1)}.`;
-  return null;
+  if (e instanceof Error && e.message === 'alt-gone') return WITHDRAWN;
+  if (e instanceof TypeError && USE_ALT_REASONS.includes(e.message)) return `${e.message[0].toUpperCase()}${e.message.slice(1)}.`;
+  return USE_ALT_FAILED;
+}
+
+/** Inline words for a failed "I'd go for this": only the store's missing-alternative refusal; else null (report it). */
+export function backAltError(e) {
+  return e instanceof TypeError && e.message === 'no such alternative' ? WITHDRAWN : null;
+}
+
+/** True when an alternative has no place, or its place is still offered in this planner (not hidden or deleted). */
+export function altPlaceUsable(alt, places) {
+  if (alt?.destId == null) return true;
+  return Array.isArray(places) && places.some((p) => p && p.id === alt.destId);
 }

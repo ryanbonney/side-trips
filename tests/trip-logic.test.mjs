@@ -168,6 +168,7 @@ test('budgetSummary for a traveller flying from elsewhere', () => {
 // ---- Task 9: alternatives and per-person airports ----
 import {
   altProposal, altBackerIds, canUseAlt, checkAlt, travellerAirports, flightOrigins, originCity, useAltError,
+  backAltError, altPlaceUsable,
 } from '../src/ui/trip-logic.js';
 
 test('altProposal: place, dates or both, as plain text', () => {
@@ -210,8 +211,25 @@ test('travellerAirports, flightOrigins and originCity', () => {
   assert.equal(originCity('BOS', trip, members, config), 'Boston');
 });
 
-test('useAltError: words for a failed Use this', () => {
+test('useAltError: known reasons in words, anything else generic', () => {
   assert.equal(useAltError(new Error('alt-gone')), 'That suggestion was withdrawn.');
   assert.equal(useAltError(new TypeError('that place is not available any more')), 'That place is not available any more.');
-  assert.equal(useAltError(new Error('network')), null);
+  assert.equal(useAltError(new TypeError('those dates are not valid any more')), 'Those dates are not valid any more.');
+  assert.equal(useAltError(new TypeError('that alternative has nothing to use')), 'That alternative has nothing to use.');
+  assert.equal(useAltError(new TypeError('authorUid required')), 'Couldn’t switch this trip. Try again.');
+  assert.equal(useAltError(new Error('network')), 'Couldn’t switch this trip. Try again.');
+});
+
+test('backAltError: only the missing-alternative TypeError reads as withdrawn', () => {
+  assert.equal(backAltError(new TypeError('no such alternative')), 'That suggestion was withdrawn.');
+  assert.equal(backAltError(new TypeError('on must be true or false')), null);
+  assert.equal(backAltError({ code: 'permission_denied' }), null);
+});
+
+test('altPlaceUsable: no place, or a place still offered', () => {
+  const places = [{ id: 'a' }, { id: 'b' }];
+  assert.equal(altPlaceUsable({ destId: null }, places), true);
+  assert.equal(altPlaceUsable({ destId: 'a' }, places), true);
+  assert.equal(altPlaceUsable({ destId: 'hidden-one' }, places), false);
+  assert.equal(altPlaceUsable({ destId: 'a' }, undefined), false);
 });

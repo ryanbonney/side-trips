@@ -42,7 +42,7 @@ export function voteRow(tripId, state, store, ctx, uid, { onAlt = null, altOpen 
       if (!canVote) return el('span', { class: 'vote', 'aria-label': `${label}: ${count}` }, `${label} ${count}`);
       if (key === 'alt' && onAlt) {
         return el('button', {
-          type: 'button', class: mine === key || altOpen ? 'vote on' : 'vote',
+          type: 'button', class: mine === key ? 'vote on' : 'vote',
           'aria-pressed': mine === key ? 'true' : 'false', 'aria-expanded': altOpen ? 'true' : 'false',
           'aria-label': `${label}: ${count}`, onclick: onAlt,
         }, `${label} ${count}`);
