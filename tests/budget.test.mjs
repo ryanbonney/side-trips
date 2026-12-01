@@ -56,3 +56,15 @@ test('formatRange', () => {
   assert.equal(formatRange([40, 40]), 'about $40');
   assert.equal(formatRange([40, 90]), '$40–90');
 });
+
+test('formatRange is currency-aware', () => {
+  assert.equal(formatRange([40, 90], 'EUR'), '€40–90');
+  assert.equal(formatRange([40, 40], 'GBP'), 'about £40');
+  assert.equal(formatRange([40, 90], 'USD'), '$40–90');
+});
+
+test('formatRange falls back to AUD for an invalid currency code', () => {
+  assert.doesNotThrow(() => formatRange([40, 90], 'nope'));
+  assert.equal(formatRange([40, 90], 'nope'), '$40–90');
+  assert.equal(formatRange([40, 40], 'no'), 'about $40');
+});

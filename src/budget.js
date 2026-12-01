@@ -39,6 +39,25 @@ export function computeBudget({ bands, tier, nights, travellers }) {
   return { lines, total, stayModel: stay.model };
 }
 
-export function formatRange([lo, hi]) {
-  return lo === hi ? `about $${lo}` : `$${lo}–${hi}`;
+// Non-AUD planners format with Intl (fixed 'en' locale, so output is deterministic).
+// An unrecognised currency code yields null, and the caller falls back to AUD.
+function currencyFormatter(code) {
+  try {
+    return new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+      currencyDisplay: 'narrowSymbol',
+      maximumFractionDigits: 0,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function formatRange([lo, hi], currency = 'AUD') {
+  const fmt = currency === 'AUD' ? null : currencyFormatter(currency);
+  if (!fmt) return lo === hi ? `about $${lo}` : `$${lo}–${hi}`;
+  // Symbol once, as in '$40–90': the upper bound is the bare number.
+  const plain = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
+  return lo === hi ? `about ${fmt.format(lo)}` : `${fmt.format(lo)}–${plain.format(hi)}`;
 }
