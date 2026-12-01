@@ -13,12 +13,16 @@ import * as ideas from './ui/ideas.js';
 import * as find from './ui/find.js';
 import * as trip from './ui/trip.js';
 import * as group from './ui/group.js';
+import * as setup from './ui/setup.js';
+import { plannerConfig, gateFor, subtitleFor } from './config.js';
+import { placesFor, placeLookup } from './places.js';
+import { owner } from './ui/me.js';
 
 const VIEWS = { calendar, ideas, find, trips: trip, trip, group };
 // Which tab is lit for each route (#trip/<id> belongs to Trips).
 const TAB_FOR = { calendar: 'calendar', ideas: 'ideas', find: 'find', trips: 'trips', trip: 'trips', group: 'group' };
 
-function use(name) {
+function realUse(name) {
   try {
     const p = globalThis.window?.claude?.use?.(name);
     return Promise.resolve(p).then((v) => v ?? null, () => null);
@@ -27,10 +31,29 @@ function use(name) {
   }
 }
 
+// Dev-only stubs (fake db, user, sample) for checking setup in a local browser:
+// http://localhost:<port>/?stub=owner-new. Never loaded on any other host.
+function devStubs() {
+  try {
+    const loc = globalThis.location;
+    if (!loc || loc.hostname !== 'localhost') return Promise.resolve(null);
+    const kind = new URLSearchParams(loc.search).get('stub');
+    if (!kind) return Promise.resolve(null);
+    return import('./dev/stubs.js').then((m) => m.makeStubs(kind), () => null);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
 export function boot() {
+  const stubs = devStubs();
+  const use = (name) => stubs.then((st) => (st ? st[name] ?? null : realUse(name)));
   const view = document.getElementById('view');
   const banners = document.getElementById('banners');
   const tabs = document.getElementById('tabs');
+  const tabbar = tabs.closest('nav') || tabs;
+  const brand = document.querySelector('.brand');
+  const brandSub = document.querySelector('.brand-sub');
 
   let store = createStore(null, null);
   let state = null;
@@ -39,10 +62,15 @@ export function boot() {
   let canWrite = null;      // user.can('data.write'): true | false | null (unknown)
   let writeBlocked = false; // a well-formed write rejected invalid_argument this visit
   let lastRoute = null;
+  let capsKnown = false;    // db and user have resolved (to a capability or null)
+  let dbPresent = false;
 
   const ctx = {
     user: null,
     sample: null,
+    config: plannerConfig(undefined),
+    places: [],
+    placeById: () => undefined,
     route: 'calendar',
     params: {},
     viewOnly: true,
@@ -79,14 +107,78 @@ export function boot() {
     }
   }
 
+  // What the settings say. Without a db (no viewer) the code defaults apply, as before.
+  function currentConfig() {
+    if (!dbPresent) return plannerConfig(state?.settings);
+    return plannerConfig(state?.settingsStatus === 'found' ? state.settings : undefined);
+  }
+
+  // 'loading' | 'error' | 'app' | 'setup' | 'not-set-up'. Setup is never chosen until the
+  // settings collection has confirmed there is no finished setup and loading is over.
+  function decideGate(config) {
+    if (!capsKnown || !state) return 'loading';
+    if (!dbPresent) return 'app';
+    if (setup.holding()) return 'setup';
+    const st = state.settingsStatus;
+    if (st === 'unknown') return state.couldntLoad ? 'error' : 'loading';
+    if (config.setup === 'done') return 'app';
+    if (state.loading) return 'loading';
+    const o = owner(ctx.user);
+    if (!o.known) o.promise.then(() => render());
+    return gateFor(config, o.known ? o.value === true : null);
+  }
+
+  function renderHeader(config, gate) {
+    const name = gate === 'loading' || gate === 'error' ? 'Side Trips' : config.plannerName;
+    if (brand) brand.textContent = name;
+    if (brandSub) {
+      const sub = gate === 'app' ? subtitleFor(config, state?.settings?.start, state?.settings?.end) : '';
+      brandSub.textContent = sub;
+      brandSub.hidden = !sub;
+    }
+    document.title = name;
+  }
+
+  function showOnly(gate, ...nodes) {
+    clear(view);
+    view.dataset.route = gate;
+    view.append(...nodes);
+  }
+
   function render() {
     const { route, params } = parseHash(location.hash);
     ctx.route = route;
     ctx.params = params;
     ctx.viewOnly = store.readOnly || canWrite === false || writeBlocked;
+    const config = currentConfig();
+    ctx.config = config;
+    if (state) {
+      ctx.places = placesFor(config, state.destinations);
+      ctx.placeById = placeLookup(ctx.places, state.destinations, config);
+    }
+    const gate = decideGate(config);
+    renderHeader(config, gate);
     renderBanners();
+    tabbar.hidden = gate !== 'app';
+    if (gate !== 'app') {
+      if (gate === 'setup') {
+        try { setup.render(view, state, store, ctx); } catch (e) {
+          showOnly('error', el('p', { class: 'banner error' }, "Setup couldn't be shown. Reload to try again."));
+          if (typeof globalThis.reportError === 'function') globalThis.reportError(e); else console.error(e);
+        }
+      } else if (gate === 'not-set-up') {
+        const ownerName = typeof state?.settings?.ownerName === 'string' ? state.settings.ownerName.trim() : '';
+        showOnly(gate, el('div', { class: 'card not-set-up' },
+          el('p', {}, `This planner isn't set up yet. Ask ${ownerName || 'the owner'} to finish setup.`)));
+      } else if (gate === 'error') {
+        showOnly(gate, el('p', { class: 'muted' }, "This planner couldn't be loaded. Reload to try again."));
+      } else if (view.dataset.route !== 'loading') {
+        showOnly('loading', el('p', { class: 'muted' }, 'Loading…'));
+      }
+      lastRoute = gate;
+      return;
+    }
     renderTabs();
-    if (!state) return;
     const mod = VIEWS[route] || calendar;
     clear(view);
     view.dataset.route = route;
@@ -120,11 +212,15 @@ export function boot() {
       try { userId = (await user.id()) ?? null; } catch { userId = null; }
       try { canWrite = await user.can('data.write'); } catch { canWrite = null; }
     }
+    capsKnown = true;
+    dbPresent = !!db;
     if (db) attach(createStore(db, userId));
     else render();
   }).catch((e) => {
     // Fall back to the read-only defaults rather than leave an unhandled rejection.
     if (typeof globalThis.reportError === 'function') globalThis.reportError(e); else console.error(e);
+    capsKnown = true;
+    dbPresent = false;
     try { attach(createStore(null, null)); } catch { /* keep whatever is showing */ }
     render();
   });

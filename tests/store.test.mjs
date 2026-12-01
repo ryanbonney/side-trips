@@ -541,3 +541,29 @@ test('completeSetup on an existing doc refreshes home', async () => {
   await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: 'bos', currency: 'USD', researchEnabled: false });
   assert.equal(ctl.writes.at(-1).data.home, 'BOS');
 });
+
+test('settingsStatus: unknown until settings confirm, then found or absent', async () => {
+  let s0;
+  createStore(null, null).watchAll((s) => { s0 = s; });
+  assert.equal(s0.settingsStatus, 'unknown');
+
+  const a = setup();
+  a.ctl.fromCache = true;
+  const wa = await watching(a.store);
+  assert.equal(wa.get().settingsStatus, 'unknown');
+  a.ctl.flush();
+  assert.equal(wa.get().settingsStatus, 'absent');
+  wa.unsub();
+
+  const b = setup();
+  b.ctl.hiddenSet('settings/main', { home: 'SYD' });
+  const wb = await watching(b.store);
+  assert.equal(wb.get().settingsStatus, 'found');
+  wb.unsub();
+
+  const c = setup();
+  c.ctl.failCollection.set('settings', 'revoked');
+  const wc = await watching(c.store);
+  assert.equal(wc.get().settingsStatus, 'unknown');
+  wc.unsub();
+});

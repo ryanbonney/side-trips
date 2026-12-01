@@ -139,6 +139,9 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     const anyFailed = COLLECTIONS.some((c) => failed[c]);
     s.loading = !!db && !allDone && !timedOut;
     s.couldntLoad = anyFailed || (timedOut && !allDone);
+    // Whether settings/main exists, once the settings collection is confirmed. The setup gate
+    // must not guess from the merged defaults (they say home 'SYD').
+    s.settingsStatus = stored ? 'found' : (db && done.settings && !failed.settings ? 'absent' : 'unknown');
     return s;
   }
 

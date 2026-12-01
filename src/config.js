@@ -39,3 +39,28 @@ export function plannerConfig(doc) {
   cfg.isSydney = cfg.homeAirport === 'SYD';
   return cfg;
 }
+
+/** Which screen to show: 'app' once set up; else 'setup' for the owner, 'not-set-up' for anyone else or while unknown. */
+export function gateFor(config, isOwner) {
+  if (config?.setup === 'done') return 'app';
+  if (config?.setup === 'needed' && isOwner === true) return 'setup';
+  return 'not-set-up';
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ym = (s) => {
+  const m = typeof s === 'string' && /^(\d{4})-(\d{2})-\d{2}$/.exec(s);
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { y: m[1], m: MONTHS[Number(m[2]) - 1] } : null;
+};
+
+/** Header subtitle: 'From Sydney · Jan–May 2027'. '' when there is no home city yet. */
+export function subtitleFor(config, start, end) {
+  if (!config?.homeCity) return '';
+  const from = `From ${config.homeCity}`;
+  const a = ym(start);
+  const b = ym(end);
+  if (!a || !b) return from;
+  if (a.y !== b.y) return `${from} · ${a.m} ${a.y}–${b.m} ${b.y}`;
+  if (a.m === b.m) return `${from} · ${a.m} ${a.y}`;
+  return `${from} · ${a.m}–${b.m} ${a.y}`;
+}

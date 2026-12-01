@@ -33,3 +33,30 @@ test('needed result is neutral, not Sydney', () => {
     });
   }
 });
+
+import { gateFor, subtitleFor } from '../src/config.js';
+
+test('gateFor: set up -> app for everyone', () => {
+  const done = plannerConfig({ home: 'SYD' });
+  assert.equal(gateFor(done, true), 'app');
+  assert.equal(gateFor(done, false), 'app');
+  assert.equal(gateFor(done, null), 'app');
+});
+
+test('gateFor: needs setup -> owner sees setup, others (or unknown) the not-set-up note', () => {
+  const needed = plannerConfig(undefined);
+  assert.equal(gateFor(needed, true), 'setup');
+  assert.equal(gateFor(needed, false), 'not-set-up');
+  assert.equal(gateFor(needed, null), 'not-set-up');
+  assert.equal(gateFor(undefined, true), 'not-set-up');
+});
+
+test('subtitleFor: home city and month span', () => {
+  const syd = plannerConfig({ home: 'SYD' });
+  assert.equal(subtitleFor(syd, '2027-01-01', '2027-05-31'), 'From Sydney · Jan–May 2027');
+  const bos = plannerConfig({ setupDone: true, homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD' });
+  assert.equal(subtitleFor(bos, '2026-09-01', '2027-01-15'), 'From Boston · Sep 2026–Jan 2027');
+  assert.equal(subtitleFor(bos, '2027-03-01', '2027-03-20'), 'From Boston · Mar 2027');
+  assert.equal(subtitleFor(bos, 'bad', '2027-03-20'), 'From Boston');
+  assert.equal(subtitleFor(plannerConfig(undefined), '2027-01-01', '2027-05-31'), '');
+});
