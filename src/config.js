@@ -8,6 +8,13 @@ export const CURRENCIES = Object.freeze(['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'CAD
 const str = (v, fallback) => (typeof v === 'string' && v.trim() ? v.trim() : fallback);
 const code = (v, fallback) => (typeof v === 'string' && /^[A-Z]{3}$/.test(v.trim().toUpperCase()) ? v.trim().toUpperCase() : fallback);
 
+/** ' jfk ' -> 'JFK'; anything that is not three letters -> null. */
+export function normaliseAirport(s) {
+  if (typeof s !== 'string') return null;
+  const u = s.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(u) ? u : null;
+}
+
 export function plannerConfig(doc) {
   const d = doc && typeof doc === 'object' ? doc : {};
   const legacy = d.home === 'SYD' && d.setupDone !== true;

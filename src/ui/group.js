@@ -4,7 +4,7 @@
 import { el, clear, toast, inlineError } from './dom.js';
 import { nightsBetween } from '../dates.js';
 import { calendarSettings, isDate, shortDate, BIG_WINDOWS } from './calendar.js';
-import { myId, owner, namesFor, canJoin, joinCard } from './me.js';
+import { myId, owner, displayNames, canJoin, joinCard } from './me.js';
 import { TIERS } from '../store.js';
 
 const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
@@ -28,7 +28,7 @@ function membersCard(state, ctx, uid) {
     slots[id] = el('span', { class: 'name' }, '…');
     list.append(el('li', {}, slots[id], id === uid ? el('span', { class: 'muted' }, ' (you)') : null));
   }
-  namesFor(ctx.user, ids).then((names) => {
+  displayNames(ctx.user, ids, state?.members).then((names) => {
     for (const id of ids) slots[id].textContent = names[id].name;
   });
   return card;

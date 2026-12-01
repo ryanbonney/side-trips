@@ -7,7 +7,7 @@ import { byId } from '../destinations.js';
 import { nightsBetween } from '../dates.js';
 import { buildLinks } from '../links.js';
 import { guideStatus } from '../guide.js';
-import { myId, owner, namesFor } from './me.js';
+import { myId, owner, displayNames } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
@@ -107,7 +107,7 @@ function travellersCard(id, trip, state, store, ctx, uid) {
     list.append(el('li', {}, el('label', { class: 'check' }, box, slots[pid], pid === uid ? el('span', { class: 'muted' }, ' (you)') : null)));
   }
   card.append(list);
-  namesFor(ctx.user, ids).then((names) => { for (const pid of ids) slots[pid].textContent = names[pid].name; });
+  displayNames(ctx.user, ids, state?.members).then((names) => { for (const pid of ids) slots[pid].textContent = names[pid].name; });
   return card;
 }
 

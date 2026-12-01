@@ -1,6 +1,7 @@
 // Facts about the viewer shared by the Calendar and Group views, plus the
 // one-tap "Join the group" card. Nothing here writes unless the person taps.
 import { el } from './dom.js';
+import { normaliseAirport } from '../config.js';
 
 // id() and isOwner() are fixed for the life of a view, so cache them per user
 // object. profiles() is NOT cached here: the contract says call it every render.
@@ -30,15 +31,26 @@ export function owner(user) {
   return cached(ownerCache, user, () => user.isOwner());
 }
 
-/** Names for ids via user.profiles(); never rejects. Missing names become 'Someone'. */
-export async function namesFor(user, ids) {
+/**
+ * Names for ids: the member's self-entered displayName, else user.profiles(), else 'Someone'.
+ * Never rejects. Shape: { [id]: { name, isMe } }.
+ */
+export async function displayNames(user, ids, members) {
   const out = {};
   let ps = {};
   if (user && ids.length) {
     try { ps = (await user.profiles(ids)) || {}; } catch { ps = {}; }
   }
-  for (const id of ids) out[id] = { name: ps[id]?.name || 'Someone', isMe: !!ps[id]?.isMe };
+  for (const id of ids) {
+    const own = typeof members?.[id]?.displayName === 'string' ? members[id].displayName.trim() : '';
+    out[id] = { name: own || ps[id]?.name || 'Someone', isMe: !!ps[id]?.isMe };
+  }
   return out;
+}
+
+/** A member's home airport (upper-case), else the planner's, else ''. */
+export function airportOf(member, config) {
+  return normaliseAirport(member?.homeAirport) || normaliseAirport(config?.homeAirport) || '';
 }
 
 /** True when the viewer could join: signed in, able to write, loaded, not yet a member. */

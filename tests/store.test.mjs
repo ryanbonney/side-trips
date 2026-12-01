@@ -220,6 +220,46 @@ test('joinGroup writes members/<self> once', async () => {
   w.unsub();
 });
 
+test('joinGroup accepts profile fields; rejoin updates only given fields and keeps joinedAt', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await store.joinGroup({ displayName: ' Maya ', homeAirport: 'jfk', homeCity: 'New York' });
+  const joined = w.get().members.u1;
+  assert.equal(joined.displayName, 'Maya');
+  assert.equal(joined.homeAirport, 'JFK');
+  await store.joinGroup({ homeAirport: 'BOS' });
+  await store.joinGroup();
+  const m = w.get().members.u1;
+  assert.equal(m.joinedAt, joined.joinedAt);
+  assert.equal(m.homeAirport, 'BOS');
+  assert.equal(m.displayName, 'Maya');
+  assert.ok(ctl.writes.every((x) => x.path === 'members/u1'));
+  w.unsub();
+});
+
+test('updateMe trims names, writes own doc only, validates before writing', async () => {
+  const { ctl, store } = setup('u1');
+  const w = await watching(store);
+  await store.joinGroup();
+  const before = ctl.writes.length;
+  await store.updateMe({ displayName: '  Maya  ' });
+  assert.equal(w.get().members.u1.displayName, 'Maya');
+  assert.ok(ctl.writes.every((x) => x.path === 'members/u1'));
+  await assert.rejects(store.updateMe({ displayName: 'x'.repeat(41) }), TypeError);
+  await assert.rejects(store.updateMe({ homeAirport: 'Boston' }), TypeError);
+  await assert.rejects(store.updateMe({ homeCity: 'y'.repeat(81) }), TypeError);
+  await assert.rejects(store.updateMe({ displayName: 'Ok', bogus: 1 }), TypeError);
+  assert.equal(w.get().members.u1.displayName, 'Maya');
+  await store.updateMe({ homeAirport: 'bos', homeCity: 'Boston' });
+  assert.equal(w.get().members.u1.homeAirport, 'BOS');
+  await store.updateMe({ homeAirport: '', displayName: '' });
+  assert.ok(!('homeAirport' in w.get().members.u1));
+  assert.ok(!('displayName' in w.get().members.u1));
+  assert.equal(w.get().members.u1.homeCity, 'Boston');
+  assert.ok(ctl.writes.length > before);
+  w.unsub();
+});
+
 test('addTrip creates an idea trip with defaults', async () => {
   const { ctl, store } = setup('u1');
   const w = await watching(store);

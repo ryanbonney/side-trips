@@ -4,6 +4,7 @@
 // Guides are read-only from the page. Only the research writer (owner) fills them.
 import { UNSW_2027, DEFAULT_RANGE, daysIn, isFreeByDefault, nightsBetween } from './dates.js';
 import { validateGuide, TIERS } from './guide.js';
+import { normaliseAirport } from './config.js';
 import { validateDestination, makeDestId } from './places.js';
 
 export const DB_RULES = [
@@ -30,6 +31,7 @@ export { TIERS };
 const VOTES = ['up', 'down', 'meh'];
 const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags'];
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled'];
+const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -194,10 +196,56 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     return fn(...args);
   };
 
-  const joinGroup = guard(() => serial(`members/${userId}`, async () => {
-    if (await readDoc('members', userId)) return;
-    await db.doc(`members/${userId}`).set({ joinedAt: nowIso() });
-  }));
+  // Validates every key before anything is written. Returns the fields to set and the ones to remove.
+  function checkMe(patch) {
+    if (!isObj(patch)) throw new TypeError('patch must be an object');
+    const bad = Object.keys(patch).filter((k) => !ME_KEYS.includes(k));
+    if (bad.length) throw new TypeError(`not editable: ${bad.join(', ')}`);
+    const set = {};
+    const remove = [];
+    const text = (k, max) => {
+      const v = patch[k];
+      if (v == null) { remove.push(k); return; }
+      if (typeof v !== 'string') throw new TypeError(`${k} must be text`);
+      const t = v.trim();
+      if (t.length > max) throw new TypeError(`${k} must be at most ${max} characters`);
+      if (t) set[k] = t; else remove.push(k);
+    };
+    if ('displayName' in patch) text('displayName', 40);
+    if ('homeCity' in patch) text('homeCity', 80);
+    if ('homeAirport' in patch) {
+      const v = patch.homeAirport;
+      if (v == null || (typeof v === 'string' && !v.trim())) remove.push('homeAirport');
+      else if (normaliseAirport(v)) set.homeAirport = normaliseAirport(v);
+      else throw new TypeError('homeAirport must be a 3-letter airport code');
+    }
+    return { set, remove };
+  }
+
+  // Writes only members/<self>. First call creates it with joinedAt; later calls change only the
+  // fields given and never touch joinedAt.
+  const joinGroup = guard(async (fields = {}) => {
+    const { set, remove } = checkMe(fields);
+    return serial(`members/${userId}`, async () => {
+      const base = await readDoc('members', userId);
+      if (!base) { await db.doc(`members/${userId}`).set({ ...set, joinedAt: nowIso() }); return; }
+      const next = { ...base, ...set };
+      for (const k of remove) delete next[k];
+      if (same(base, next)) return;
+      await db.doc(`members/${userId}`).set(next);
+    });
+  });
+
+  const updateMe = guard(async (patch) => {
+    const { set, remove } = checkMe(patch);
+    return serial(`members/${userId}`, async () => {
+      const base = await readDoc('members', userId);
+      const next = { ...(base || { joinedAt: nowIso() }), ...set };
+      for (const k of remove) delete next[k];
+      if (base && same(base, next)) return;
+      await db.doc(`members/${userId}`).set(next);
+    });
+  });
 
   const setDay = guard(async (date, value) => {
     if (!isDate(date)) throw new TypeError('date must be YYYY-MM-DD');
@@ -386,7 +434,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   return {
-    completeSetup, readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
     addDestination, updateDestination, hideDestination, deleteDestination,
   };
 }
