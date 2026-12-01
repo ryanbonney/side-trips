@@ -154,6 +154,12 @@ test('writer task forbids web and Artifact tools', () => {
   for (const s of ['Never call WebSearch or WebFetch yourself', 'Never call the Artifact tool', 'if_version', 'trip deleted', 'web-reader']) assert.ok(w.includes(s), s);
 });
 
+test('writer task sends what the reader brief promises: home, currency, airports, database places', () => {
+  const w = readText('research/writer-task.md');
+  for (const s of ['get settings/main', 'members/<uid>', 'homeAirport', 'currency', 'homeCity', 'destinations/<destId>', 'searchName']) assert.ok(w.includes(s), s);
+  assert.ok(/You may `get` [^\n]*`settings\/main`[^\n]*`members\/\*`[^\n]*`destinations\/\*`/.test(w), 'read-only list');
+});
+
 test('validate.mjs: 0 on the fixture, 1 when eat has one item', async () => {
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, writeFileSync, existsSync } = await import('node:fs');
