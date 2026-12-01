@@ -94,6 +94,8 @@ export function freeCountByDate(state, periods, members = state.members || {}) {
 }
 
 const DEST_KEYS = ['name', 'region', 'country', 'iata', 'ground', 'travelMins', 'minNights', 'tags', 'searchName', 'bands', 'currency', 'hidden'];
+const ID_RE = /^[a-z0-9-]{1,80}$/;
+const checkId = (id) => { if (typeof id !== 'string' || !ID_RE.test(id)) throw new TypeError('bad destination id'); };
 const randomSuffix = () => {
   const b = new Uint8Array(4);
   globalThis.crypto.getRandomValues(b);
@@ -304,7 +306,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   const updateDestination = guard(async (id, patch) => {
-    if (typeof id !== 'string' || !id) throw new TypeError('id required');
+    checkId(id);
     if (!isObj(patch)) throw new TypeError('patch must be an object');
     const bad = Object.keys(patch).filter((k) => !DEST_KEYS.includes(k));
     if (bad.length) throw new TypeError(`not editable: ${bad.join(', ')}`);
@@ -322,7 +324,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   const hideDestination = (id) => updateDestination(id, { hidden: true });
 
   const deleteDestination = guard(async (id) => {
-    if (typeof id !== 'string' || !id) throw new TypeError('id required');
+    checkId(id);
     return serial(`destinations/${id}`, () => db.doc(`destinations/${id}`).delete());
   });
 

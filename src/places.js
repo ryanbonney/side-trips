@@ -22,8 +22,9 @@ export function validateDestination(d) {
   if ((d.iata === null) === (d.ground === null)) errors.push('exactly one of iata and ground must be set');
   if (!Number.isFinite(d.travelMins) || d.travelMins < 1 || d.travelMins > 2000) errors.push('travelMins must be 1-2000');
   if (!Number.isInteger(d.minNights) || d.minNights < 0 || d.minNights > 30) errors.push('minNights must be a whole number 0-30');
-  if (!Array.isArray(d.tags) || !d.tags.every((t) => TAGS.includes(t))) errors.push('tags must come from the tag list');
+  if (!Array.isArray(d.tags) || d.tags.length > TAGS.length || new Set(d.tags).size !== d.tags.length || !d.tags.every((t) => TAGS.includes(t))) errors.push('tags must come from the tag list');
   if (typeof d.searchName !== 'string' || d.searchName.length > 120) errors.push('searchName must be at most 120 characters');
+  if (d.country !== undefined && !(typeof d.country === 'string' && d.country.length <= 80)) errors.push('country must be at most 80 characters');
   if (d.currency !== undefined && !(typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency))) errors.push('currency must be 3 capital letters');
   if (d.hidden !== undefined && typeof d.hidden !== 'boolean') errors.push('hidden must be true or false');
   if (!isObj(d.bands)) errors.push('bands required');
@@ -43,23 +44,25 @@ function validDocs(docs) {
   const out = [];
   let invalid = 0;
   for (const [id, d] of Object.entries(isObj(docs) ? docs : {})) {
-    if (validateDestination(d).ok) out.push({ ...d, id }); else invalid += 1;
+    if (d && validateDestination(d).ok) out.push({ ...d, id }); else invalid += 1;
   }
   return { out, invalid };
 }
 
-// Sydney with no docs: the built-in list. Otherwise valid, non-hidden docs. invalidCount is non-enumerable.
+// Sydney: the built-in list plus valid non-hidden docs. Otherwise valid, non-hidden docs only.
+// invalidCount (non-enumerable) counts docs that failed validation.
 export function placesFor(config, destinationsDocs) {
   const { out, invalid } = validDocs(destinationsDocs);
-  if (config?.isSydney && Object.keys(isObj(destinationsDocs) ? destinationsDocs : {}).length === 0) return withInvalid([...DESTINATIONS], 0);
-  return withInvalid(out.filter((d) => !d.hidden), invalid);
+  const mine = out.filter((d) => !d.hidden);
+  return withInvalid(config?.isSydney ? [...DESTINATIONS, ...mine] : mine, invalid);
 }
 
-// Resolves by id across the list, any valid docs (hidden too) and the built-ins, so old trips still resolve.
-export function placeLookup(list, destinationsDocs) {
-  const map = new Map(DESTINATIONS.map((d) => [d.id, d]));
+// Resolves by id across the list, any valid docs (hidden too) and, unless config says another home, the built-ins.
+export function placeLookup(list, destinationsDocs, config) {
+  const map = new Map();
+  if (!config || config.isSydney) for (const d of DESTINATIONS) map.set(d.id, d);
   for (const d of validDocs(destinationsDocs).out) map.set(d.id, d);
-  for (const d of Array.isArray(list) ? list : []) map.set(d.id, d);
+  for (const d of Array.isArray(list) ? list : []) if (d && typeof d.id === 'string') map.set(d.id, d);
   return (id) => map.get(id);
 }
 

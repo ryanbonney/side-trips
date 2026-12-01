@@ -126,3 +126,40 @@ test('addTrip accepts any non-empty destId string up to 80', async () => {
   await assert.rejects(store.addTrip({ destId: '' }), TypeError);
   await assert.rejects(store.addTrip({ destId: 'x'.repeat(81) }), TypeError);
 });
+
+test('country is optional string up to 80', () => {
+  assert.equal(validateDestination(doc({ country: 'US' })).ok, true);
+  assert.equal(validateDestination(doc({ country: 'x'.repeat(81) })).ok, false);
+  assert.equal(validateDestination(doc({ country: { a: 1 } })).ok, false);
+});
+
+test('tags must be unique and at most the tag list length', () => {
+  assert.equal(validateDestination(doc({ tags: ['beach', 'beach'] })).ok, false);
+  assert.equal(validateDestination(doc({ tags: [...TAGS] })).ok, true);
+});
+
+test('Sydney planners merge built-ins with valid non-hidden docs', () => {
+  const docs = { a1: doc(), h1: doc({ hidden: true }), bad: doc({ iata: 'xx' }) };
+  const list = placesFor(sydney, docs);
+  assert.equal(list.length, DESTINATIONS.length + 1);
+  assert.equal(list.at(-1).id, 'a1');
+  assert.equal(list.invalidCount, 1);
+});
+
+test('placeLookup: built-ins do not resolve for non-Sydney config; null entries skipped', () => {
+  assert.equal(placeLookup([], {}, boston)('melbourne'), undefined);
+  assert.equal(placeLookup([], {}, sydney)('melbourne').name, 'Melbourne');
+  assert.equal(placeLookup([], {})('melbourne').name, 'Melbourne');
+  assert.doesNotThrow(() => placeLookup([null, undefined], { x: null }));
+});
+
+test('store rejects bad ids and oversize country', async () => {
+  const { db } = createFakeDb();
+  const store = createStore(db, 'u1', { rand: () => 'abcd' });
+  await assert.rejects(store.addDestination(doc({ country: 'x'.repeat(500) })), TypeError);
+  for (const bad of ['', 'A/b', 'x'.repeat(81), 'a b']) {
+    await assert.rejects(store.updateDestination(bad, { minNights: 1 }), TypeError);
+    await assert.rejects(store.hideDestination(bad), TypeError);
+    await assert.rejects(store.deleteDestination(bad), TypeError);
+  }
+});
