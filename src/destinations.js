@@ -10,9 +10,9 @@
 // Tiers are derived from the shoestring figures with fixed multipliers, so
 // shoestring <= mid <= comfort always holds; stay is given explicitly per tier.
 
-const scale = ([lo, hi], k) => [Math.round(lo * k), Math.round(hi * k)];
+export const scale = ([lo, hi], k) => [Math.round(lo * k), Math.round(hi * k)];
 
-const MULT = {
+export const MULT = {
   shoestring: { transport: 1, food: 1, activities: 1, nightlife: 1 },
   mid: { transport: 1.15, food: 1.7, activities: 1.4, nightlife: 1.5 },
   comfort: { transport: 1.4, food: 2.8, activities: 2, nightlife: 2.2 },

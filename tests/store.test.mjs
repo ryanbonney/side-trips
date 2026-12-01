@@ -30,6 +30,7 @@ test('DB_RULES is the exact rules array', () => {
     { path: 'trips', read: 'view', write: 'interact' },
     { path: 'research', read: 'view', write: 'interact' },
     { path: 'guides', read: 'view', write: 'owner' },
+    { path: 'destinations', read: 'view', write: 'owner' },
   ]);
 });
 
@@ -71,7 +72,7 @@ test('watchAll subscribes once per collection and shares subscriptions', async (
   const b = store.watchAll(() => {});
   await tick();
   assert.deepEqual([...ctl.subscriptions].sort(),
-    ['availability', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
+    ['availability', 'destinations', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
   a();
   assert.equal(ctl.listenerCount(), 7);
   b();
@@ -254,7 +255,7 @@ test('addTrip uses the settings default tier', async () => {
 test('addTrip validates its input', async () => {
   const { store } = setup('u1');
   await assert.rejects(store.addTrip({ destId: 'melbourne', start: '2027-03-23', end: '2027-03-20' }), RangeError);
-  await assert.rejects(store.addTrip({ destId: 'atlantis' }), TypeError);
+  await assert.rejects(store.addTrip({ destId: '' }), TypeError);
   await assert.rejects(store.addTrip({ destId: 'melbourne', start: '2027-03-23' }), TypeError);
 });
 

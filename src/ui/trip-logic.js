@@ -6,13 +6,14 @@ import { computeBudget, formatRange } from '../budget.js';
 import { pickBands, validateGuide } from '../guide.js';
 import { isDate } from './calendar.js';
 import { TIERS, STATUSES } from '../store.js';
+import { TAGS } from '../places.js';
 
 // Allow-lists: anything used to build a class name or a label comes from these, never from data.
 export { TIERS, STATUSES };
 export const STATUS_LABEL = { idea: 'Idea', planned: 'Planned', booked: 'Booked', done: 'Done' };
 export const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
 export const VOTES = [['up', '👍', 'Keen'], ['down', '👎', 'Not keen'], ['meh', '🤷', 'Not fussed']];
-export const TAGS = ['beach', 'city', 'food', 'nightlife', 'nature', 'adventure', 'chill'];
+export { TAGS };
 export const SORTS = [['group', 'For the group'], ['cheapest', 'Cheapest'], ['closest', 'Closest']];
 export const LINK_CATEGORIES = [['flights', 'Flights'], ['stays', 'Stays'], ['activities', 'Things to do'], ['ground', 'Ground transport']];
 export const MAX_TRIP_NIGHTS = 60;

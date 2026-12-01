@@ -3,8 +3,8 @@
 // call made by a user action. Watching never writes.
 // Guides are read-only from the page. Only the research writer (owner) fills them.
 import { UNSW_2027, DEFAULT_RANGE, daysIn, isFreeByDefault, nightsBetween } from './dates.js';
-import { byId } from './destinations.js';
 import { validateGuide, TIERS } from './guide.js';
+import { validateDestination, makeDestId } from './places.js';
 
 export const DB_RULES = [
   { path: 'settings', read: 'view', write: 'admin' },
@@ -14,6 +14,7 @@ export const DB_RULES = [
   { path: 'trips', read: 'view', write: 'interact' },
   { path: 'research', read: 'view', write: 'interact' },
   { path: 'guides', read: 'view', write: 'owner' },
+  { path: 'destinations', read: 'view', write: 'owner' },
 ];
 
 // Defaults come from code constants. They are never written to the db as a seed.
@@ -21,7 +22,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: UNSW_2027, defaultTier: 'shoestring', home: 'SYD',
 });
 
-const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides'];
+const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations'];
 const SETTINGS_ID = 'main';
 const LOAD_TIMEOUT_MS = 10000;
 export const STATUSES = ['idea', 'planned', 'booked', 'done'];
@@ -58,7 +59,8 @@ function checkRange(start, end, { allowNull }) {
 const strArray = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 function checkTripFields(t) {
-  if (!byId(t.destId)) throw new TypeError(`unknown destination: ${t.destId}`);
+  // Existence is checked in the UI: the destination may be a built-in or a planner-database doc.
+  if (typeof t.destId !== 'string' || !t.destId || t.destId.length > 80) throw new TypeError('destId must be 1-80 characters');
   checkRange(t.start, t.end, { allowNull: true });
   if (!STATUSES.includes(t.status)) throw new TypeError(`bad status: ${t.status}`);
   if (!TIERS.includes(t.tier)) throw new TypeError(`bad tier: ${t.tier}`);
@@ -69,7 +71,7 @@ function checkTripFields(t) {
 function emptyState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
-    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {},
+    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {},
   };
 }
 
@@ -91,7 +93,14 @@ export function freeCountByDate(state, periods, members = state.members || {}) {
   return out;
 }
 
-export function createStore(db, userId) {
+const DEST_KEYS = ['name', 'region', 'country', 'iata', 'ground', 'travelMins', 'minNights', 'tags', 'searchName', 'bands', 'currency', 'hidden'];
+const randomSuffix = () => {
+  const b = new Uint8Array(4);
+  globalThis.crypto.getRandomValues(b);
+  return Array.from(b, (x) => (x % 36).toString(36)).join('');
+};
+
+export function createStore(db, userId, { rand = randomSuffix } = {}) {
   const readOnly = !db || !userId;
   const listeners = new Set();
   const data = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
@@ -283,6 +292,40 @@ export function createStore(db, userId) {
     return serial(`trips/${tripId}`, () => db.doc(`trips/${tripId}`).delete());
   });
 
+  // Owner-only by DB_RULES. Validated here before any write; the UI deletes only unused destinations.
+  const addDestination = guard(async (dest) => {
+    if (!isObj(dest)) throw new TypeError('destination must be an object');
+    const body = Object.fromEntries(Object.entries(dest).filter(([k]) => DEST_KEYS.includes(k)));
+    const v = validateDestination(body);
+    if (!v.ok) throw new TypeError(`invalid destination: ${v.errors[0]}`);
+    const id = makeDestId(body.name, rand());
+    await serial(`destinations/${id}`, () => db.doc(`destinations/${id}`).set(JSON.parse(JSON.stringify(body))));
+    return id;
+  });
+
+  const updateDestination = guard(async (id, patch) => {
+    if (typeof id !== 'string' || !id) throw new TypeError('id required');
+    if (!isObj(patch)) throw new TypeError('patch must be an object');
+    const bad = Object.keys(patch).filter((k) => !DEST_KEYS.includes(k));
+    if (bad.length) throw new TypeError(`not editable: ${bad.join(', ')}`);
+    return serial(`destinations/${id}`, async () => {
+      const base = await readDoc('destinations', id);
+      if (!base) throw new Error('no-such-destination');
+      const v = validateDestination({ ...base, ...patch });
+      if (!v.ok) throw new TypeError(`invalid destination: ${v.errors[0]}`);
+      const changed = Object.fromEntries(Object.entries(patch).filter(([k, val]) => !same(base[k], val)));
+      if (!Object.keys(changed).length) return;
+      await db.doc(`destinations/${id}`).update(JSON.parse(JSON.stringify(changed)));
+    });
+  });
+
+  const hideDestination = (id) => updateDestination(id, { hidden: true });
+
+  const deleteDestination = guard(async (id) => {
+    if (typeof id !== 'string' || !id) throw new TypeError('id required');
+    return serial(`destinations/${id}`, () => db.doc(`destinations/${id}`).delete());
+  });
+
   // Admin-only by DB_RULES. Settings are seeded by Claude, so a missing doc is an error here.
   const updateSettings = guard(async (patch) => {
     if (!isObj(patch)) throw new TypeError('patch must be an object');
@@ -342,5 +385,6 @@ export function createStore(db, userId) {
 
   return {
     completeSetup, readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    addDestination, updateDestination, hideDestination, deleteDestination,
   };
 }
