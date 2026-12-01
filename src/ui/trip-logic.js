@@ -4,7 +4,8 @@ import { nightsBetween } from '../dates.js';
 import { byId } from '../destinations.js';
 import { computeBudget, formatRange } from '../budget.js';
 import { pickBands, validateGuide } from '../guide.js';
-import { isDate } from './calendar.js';
+import { isDate, shortDate } from './calendar.js';
+import { normaliseAirport } from '../config.js';
 import { TIERS, STATUSES } from '../store.js';
 import { TAGS } from '../places.js';
 
@@ -242,4 +243,69 @@ export function groupLinks(links) {
   return LINK_CATEGORIES
     .map(([category, label]) => ({ category, label, links: (links || []).filter((l) => l.category === category) }))
     .filter((g) => g.links.length);
+}
+
+// ---- Alternatives ("Suggest something else") and per-person airports ----
+
+export const NOTE_MAX = 280;
+
+/** 'Portland, Fri, 12 Feb – Sun, 14 Feb' / 'Portland' / 'Fri, 12 Feb – Sun, 14 Feb'. placeName null = not on the list. */
+export function altProposal(alt, placeName) {
+  if (!alt || typeof alt !== 'object') return '';
+  const parts = [];
+  if (alt.destId != null) parts.push(placeName || 'a place that isn’t on the list');
+  if (isDate(alt.start) && isDate(alt.end)) parts.push(alt.start === alt.end ? shortDate(alt.start) : `${shortDate(alt.start)} – ${shortDate(alt.end)}`);
+  return parts.join(', ');
+}
+
+/** Who would go for an alternative: its author first (counted as a backer), then each backer once. */
+export function altBackerIds(entry) {
+  return [...new Set([entry?.author, ...(Array.isArray(entry?.backers) ? entry.backers : [])].filter((x) => typeof x === 'string' && x))];
+}
+
+/** "Use this" is offered to the trip's suggester and the planner owner only. */
+export function canUseAlt(trip, uid, isOwner) {
+  if (isOwner === true) return true;
+  return !!(uid && typeof trip?.createdBy === 'string' && trip.createdBy === uid);
+}
+
+/** The Suggest-something-else form: a message to show, or null when it can be saved. */
+export function checkAlt({ start, end, destId, note } = {}) {
+  const dated = !!(String(start || '').trim() || String(end || '').trim());
+  if (!dated && !destId) return 'Pick new dates, another place, or both.';
+  const p = checkDates(start, end);
+  if (p) return p;
+  if (typeof note === 'string' && note.trim().length > NOTE_MAX) return `Keep the note to ${NOTE_MAX} characters.`;
+  return null;
+}
+
+const airportOfMember = (m, config) => normaliseAirport(m?.homeAirport) || normaliseAirport(config?.homeAirport) || '';
+
+/** Each traveller's airport (their own, else the planner's), distinct, in traveller order. */
+export function travellerAirports(trip, members, config) {
+  return [...new Set(travellersOf(trip).map((id) => airportOfMember(members?.[id], config)).filter(Boolean))];
+}
+
+/** The "Flights from" picker: the viewer's airport first (the default), then every traveller's. */
+export function flightOrigins(trip, members, config, viewerUid) {
+  const viewer = airportOfMember(viewerUid ? members?.[viewerUid] : null, config) || null;
+  const options = [...new Set([viewer, ...travellerAirports(trip, members, config)].filter(Boolean))];
+  return { options, viewer };
+}
+
+/** The city for an origin airport: the first traveller flying from it who gave a home city, else the planner's. */
+export function originCity(airport, trip, members, config) {
+  for (const id of travellersOf(trip)) {
+    const m = members?.[id];
+    const city = typeof m?.homeCity === 'string' ? m.homeCity.trim() : '';
+    if (city && airportOfMember(m, config) === airport) return city;
+  }
+  return typeof config?.homeCity === 'string' ? config.homeCity : '';
+}
+
+/** Inline words for a failed "Use this", or null when the caller should report it as a write error. */
+export function useAltError(e) {
+  if (e instanceof Error && e.message === 'alt-gone') return 'That suggestion was withdrawn.';
+  if (e instanceof TypeError && e.message) return `${e.message[0].toUpperCase()}${e.message.slice(1)}.`;
+  return null;
 }

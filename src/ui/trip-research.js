@@ -2,6 +2,8 @@
 // validates it, saves it with saveDraft, then queues a research request. Shows the request's
 // state: Queued / Researching / Ready / Failed. Offered only for trips with valid dates, because
 // buildDraftPrompt throws a RangeError without them.
+// Planners without research (researchEnabled !== true) get "Get a quick Claude draft" instead:
+// sample → validate → saveDraft, and no research request is ever written.
 import { el, toast } from './dom.js';
 import { buildDraftPrompt, validateGuide } from '../guide.js';
 import { hasDates, draftFits, researchButtonLabel, researchLabel, researchOpen } from './trip-logic.js';
@@ -14,10 +16,10 @@ const busy = new Map(); // tripId -> 'Drafting a guide…' | 'Queuing research�
 export const canDraft = (sample) => typeof sample?.json === 'function' && !hiddenFor.has(sample);
 
 // Returns { guide } or { guide: null, note } where note is what to tell the viewer (or null to stay quiet).
-async function draftGuide(sample, trip, dest) {
+async function draftGuide(sample, trip, dest, prompt) {
   let g;
   try {
-    g = await sample.json(buildDraftPrompt(trip, dest));
+    g = await sample.json(buildDraftPrompt(trip, dest, prompt));
   } catch (e) {
     const code = e && e.code;
     if (HIDE_CODES.includes(code)) { hiddenFor.add(sample); return { guide: null, note: null }; }
@@ -30,11 +32,43 @@ async function draftGuide(sample, trip, dest) {
   return { guide: g, note: null };
 }
 
+/** Draft only, for planners without research. Null when there is nothing to offer (no sample, view only). */
+function quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender }) {
+  const sample = ctx.sample;
+  if (ctx.viewOnly || !canDraft(sample)) return null;
+  const card = el('div', { class: 'card research' }, el('h3', {}, 'Quick draft'));
+  if (!hasDates(trip)) {
+    card.append(el('p', { class: 'muted small' }, 'Add dates to get a quick Claude draft.'));
+    return card;
+  }
+  const working = busy.get(tripId);
+  card.append(el('p', { class: 'muted small' }, 'Asks Claude for a quick draft guide from what it already knows (it uses your own Claude account). It isn’t researched.'),
+    el('button', {
+      type: 'button', class: 'primary', disabled: !!working,
+      onclick: async () => {
+        busy.set(tripId, 'Drafting a guide…');
+        rerender();
+        try {
+          const d = await draftGuide(sample, trip, dest, prompt);
+          if (d.guide) {
+            try { await store.saveDraft(tripId, d.guide); toast('Draft saved.'); } catch (e) { ctx.reportError(e); }
+          } else if (d.note) toast(d.note);
+        } finally {
+          busy.delete(tripId);
+          rerender();
+        }
+      },
+    }, working || 'Get a quick Claude draft'));
+  return card;
+}
+
 /**
  * The research card. `guide` is the guide shown now (researched or draft) or null;
- * `request` is research/<tripId>. rerender() redraws the view.
+ * `request` is research/<tripId>. rerender() redraws the view. `prompt` is buildDraftPrompt's
+ * options ({ homeCity, currency, airports }). Null when there is nothing to show.
  */
-export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender }) {
+export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender, prompt = {} }) {
+  if (ctx.config?.researchEnabled !== true) return quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender });
   const label = researchLabel(request);
   const card = el('div', { class: 'card research' }, el('h3', {}, 'Research'));
   if (label) {
@@ -64,7 +98,7 @@ export function researchCard({ tripId, trip, dest, guide, request, store, ctx, r
       let note = null;
       try {
         if (willDraft) {
-          const d = await draftGuide(sample, trip, dest);
+          const d = await draftGuide(sample, trip, dest, prompt);
           note = d.note;
           if (d.guide) {
             try { await store.saveDraft(tripId, d.guide); } catch (e) {

@@ -28,8 +28,10 @@ export function datesText(trip) {
 /**
  * I'm down / Not down / Suggest something else, with counts. Buttons only when I can vote; tapping
  * my current vote clears it. Legacy 'Not fussed' votes show as a read-only count when there are any.
+ * With `onAlt` (the trip page), "Suggest something else" opens the suggestion form instead of voting;
+ * the vote is saved with the suggestion.
  */
-export function voteRow(tripId, state, store, ctx, uid) {
+export function voteRow(tripId, state, store, ctx, uid, { onAlt = null, altOpen = false } = {}) {
   const votes = state?.votes || {};
   const t = tally(votes, tripId);
   const mine = myVote(votes, uid, tripId);
@@ -38,6 +40,13 @@ export function voteRow(tripId, state, store, ctx, uid) {
     VOTES.map(([key, label]) => {
       const count = String(t[key]);
       if (!canVote) return el('span', { class: 'vote', 'aria-label': `${label}: ${count}` }, `${label} ${count}`);
+      if (key === 'alt' && onAlt) {
+        return el('button', {
+          type: 'button', class: mine === key || altOpen ? 'vote on' : 'vote',
+          'aria-pressed': mine === key ? 'true' : 'false', 'aria-expanded': altOpen ? 'true' : 'false',
+          'aria-label': `${label}: ${count}`, onclick: onAlt,
+        }, `${label} ${count}`);
+      }
       return el('button', {
         type: 'button', class: mine === key ? 'vote on' : 'vote',
         'aria-pressed': mine === key ? 'true' : 'false', 'aria-label': `${label}: ${count}`,

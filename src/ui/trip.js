@@ -1,24 +1,27 @@
 // #trips: every trip grouped by status. #trip/<id>: one trip with editable dates, travellers, tier,
 // tags and status, a live budget box, booking links, research and the guide.
 // Suggests, never decides: every write here is one explicit tap (Save dates, a tier, a traveller,
-// a tag, a status, a vote, Research, Delete). Nothing writes on load or on a timer.
+// a tag, a status, a vote, a suggestion, Use this + confirm, Research, Delete). Nothing writes on
+// load or on a timer. Places resolve through ctx.placeById; money is in ctx.config.currency.
 import { el, clear, link, toast, inlineError } from './dom.js';
-import { byId } from '../destinations.js';
+import { byId } from '../destinations.js'; // dev fixture only
 import { nightsBetween } from '../dates.js';
 import { buildLinks } from '../links.js';
 import { guideStatus } from '../guide.js';
-import { myId, owner, displayNames } from './me.js';
+import { myId, owner, displayNames, airportOf } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
+  flightOrigins, originCity, travellerAirports,
 } from './trip-logic.js';
+import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
 import { renderGuide } from './trip-guide.js';
 import { researchCard } from './trip-research.js';
 
 // Kept across re-renders: unsaved date inputs, and which trip is asking "Delete?".
 const edits = { tripId: null, start: '', end: '', baseStart: '', baseEnd: '' };
-const ui = { confirmDelete: null };
+const ui = { confirmDelete: null, flightsFrom: null }; // flightsFrom: { tripId, airport } picked in "Flights from"
 // Dev-only fixture (#trip/demo?fixture=1 on localhost).
 const fixture = { state: 'idle', guide: null };
 
@@ -91,10 +94,13 @@ function travellersCard(id, trip, state, store, ctx, uid) {
   if (!ids.length) { card.append(el('p', { class: 'muted small' }, 'No one yet.')); return card; }
   const list = el('ul', { class: 'plain people-list' });
   for (const pid of ids) {
+    // "Maya · BOS": the name fills in once profiles resolve; the airport is allow-listed to 3 capitals.
+    const airport = airportOf(state?.members?.[pid], ctx.config);
     slots[pid] = el('span', {}, '…');
+    const where = airport ? el('span', { class: 'muted' }, ` · ${airport}`) : null;
     const on = going.includes(pid);
     if (ctx.viewOnly) {
-      if (on) list.append(el('li', {}, slots[pid], pid === uid ? ' (you)' : ''));
+      if (on) list.append(el('li', {}, slots[pid], where, pid === uid ? ' (you)' : ''));
       continue;
     }
     const box = el('input', { type: 'checkbox', checked: on });
@@ -104,7 +110,7 @@ function travellersCard(id, trip, state, store, ctx, uid) {
       box.disabled = true;
       Promise.resolve().then(() => store.updateTrip(id, { travellers: next })).catch((e) => { box.disabled = false; box.checked = on; ctx.reportError(e); });
     });
-    list.append(el('li', {}, el('label', { class: 'check' }, box, slots[pid], pid === uid ? el('span', { class: 'muted' }, ' (you)') : null)));
+    list.append(el('li', {}, el('label', { class: 'check' }, box, el('span', {}, slots[pid], where), pid === uid ? el('span', { class: 'muted' }, ' (you)') : null)));
   }
   card.append(list);
   displayNames(ctx.user, ids, state?.members).then((names) => { for (const pid of ids) slots[pid].textContent = names[pid].name; });
@@ -130,13 +136,28 @@ function optionsCard(id, trip, store, ctx) {
     status === 'idea' && !hasDates(trip) ? el('p', { class: 'muted small' }, 'Add dates to put it on the calendar.') : null);
 }
 
-function linksCard(trip, dest) {
+// Flights are searched from one airport: the viewer's own by default, or any traveller's from the picker.
+function linksCard(id, trip, dest, state, ctx, uid, rerender) {
   if (!hasDates(trip)) return el('div', { class: 'card' }, el('h3', {}, 'Booking links'), el('p', { class: 'muted small' }, 'Add dates to get booking searches with them filled in.'));
   const travellers = Math.max(1, travellersOf(trip).length);
-  const groups = groupLinks(buildLinks({ dest, start: trip.start, end: trip.end, travellers }));
+  const members = state?.members;
+  const { options, viewer } = flightOrigins(trip, members, ctx.config, uid);
+  const picked = ui.flightsFrom?.tripId === id && options.includes(ui.flightsFrom.airport) ? ui.flightsFrom.airport : null;
+  const from = picked || viewer || options[0] || null;
+  const origin = { airport: from, city: from ? originCity(from, trip, members, ctx.config) : '' };
+  const groups = groupLinks(buildLinks({ dest, start: trip.start, end: trip.end, travellers, origin, sydney: ctx.config.isSydney === true }));
+  let picker = null;
+  if (dest.iata && options.length > 1) {
+    const sel = el('select', { id: 'flights-from' }, options.map((a) => el('option', { value: a, selected: a === from }, a)));
+    sel.addEventListener('change', () => { ui.flightsFrom = { tripId: id, airport: sel.value }; rerender(); });
+    picker = el('div', { class: 'field flights-from' }, el('label', { for: 'flights-from' }, 'Flights from'), sel);
+  } else if (dest.iata && from) {
+    picker = el('p', { class: 'small' }, `Flights from ${from}`);
+  }
   return el('div', { class: 'card links' },
     el('h3', {}, 'Booking links'),
     el('p', { class: 'muted small' }, `Searches for ${travellers} ${travellers === 1 ? 'person' : 'people'} on these dates. Nothing is booked from here.`),
+    picker,
     groups.map((g) => el('div', { class: 'link-group' },
       el('p', { class: 'small field-label' }, g.label),
       el('ul', { class: 'plain link-list' }, g.links.map((l) => el('li', {}, link(l.url, l.site)))))));
@@ -170,7 +191,7 @@ function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
 
 /** One trip. `override` (dev fixture only) shows a guide without the validity gate. */
 function tripPage(root, { id, trip, state, store, ctx, rerender, override = null }) {
-  const dest = byId(trip.destId);
+  const dest = ctx.placeById(trip.destId);
   if (!dest) { root.append(el('h2', {}, 'Trip'), el('p', { class: 'muted' }, 'This trip’s destination isn’t on the list.')); return; }
   const idInfo = myId(ctx.user);
   const ownerInfo = owner(ctx.user);
@@ -182,13 +203,28 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   const request = state?.research?.[id];
   const gs = guideStatus(trip, state?.guides?.[id], request);
   const guide = override || (gs.show === 'researched' ? researched : gs.show === 'draft' ? draft : null);
+  const config = ctx.config || {};
+  const members = state?.members || {};
 
+  const suggester = typeof trip.createdBy === 'string' && trip.createdBy ? el('span', {}, '…') : null;
+  if (suggester) displayNames(ctx.user, [trip.createdBy], members).then((n) => { suggester.textContent = n[trip.createdBy].name; });
+  const note = typeof trip.note === 'string' && trip.note.trim() ? trip.note : '';
   root.append(
     el('div', { class: 'trip-head' },
       el('button', { type: 'button', class: 'linkish small', onclick: go(ctx, '#trips') }, '← All trips'),
       el('h2', {}, dest.name, ' ', statusBadge(trip)),
-      el('p', { class: 'muted' }, `${dest.region} · ${datesText(trip)}`)),
-    voteRow(id, state, store, ctx, uid));
+      el('p', { class: 'muted' }, `${dest.region} · ${datesText(trip)}`),
+      suggester ? el('p', { class: 'small' }, 'Suggested by ', suggester) : null,
+      note ? el('p', { class: 'trip-note' }, note) : null),
+    voteRow(id, state, store, ctx, uid, override ? {} : {
+      altOpen: altFormOpen(id),
+      onAlt: () => { toggleAltForm(id, state, uid); rerender(); },
+    }));
+  if (!override && uid && !ctx.viewOnly && altFormOpen(id)) root.append(altFormCard(id, trip, state, store, ctx, uid, rerender));
+  if (!override) {
+    const alts = altsCard({ tripId: id, trip, state, store, ctx, uid, isOwner: ownerInfo.value === true, rerender });
+    if (alts) root.append(alts);
+  }
 
   if (!ctx.viewOnly) root.append(datesCard(id, trip, store, ctx, rerender));
 
@@ -196,19 +232,27 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   const pending = edits.tripId === id && !checkDates(edits.start, edits.end) && edits.start && edits.end
     ? { start: edits.start, end: edits.end } : (hasDates(trip) ? { start: trip.start, end: trip.end } : null);
   const nights = pending ? nightsBetween(pending.start, pending.end) : dest.minNights;
+  // The viewer's own numbers: getting there is priced from the planner's airport, so someone
+  // flying from elsewhere sees the guide's option for their airport or "see flight links".
+  const currency = config.currency || 'AUD';
   root.append(budgetBox(budgetSummary({
     dest, tier: tierOf(trip), nights, travellers: Math.max(1, travellersOf(trip).length),
     draft, researched: override || researched,
+    currency, viewerAirport: airportOf(uid ? members[uid] : null, config) || null, homeAirport: config.homeAirport || null, guide,
   }), { estimatedNights: !pending }));
 
-  root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx), linksCard(trip, dest));
-  if (!override) root.append(researchCard({ tripId: id, trip, dest, guide, request, store, ctx, rerender }));
+  root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx), linksCard(id, trip, dest, state, ctx, uid, rerender));
+  if (!override) {
+    const prompt = { homeCity: config.homeCity || 'Sydney', currency, airports: travellerAirports(trip, members, config) };
+    const card = researchCard({ tripId: id, trip, dest, guide, request, store, ctx, rerender, prompt });
+    if (card) root.append(card);
+  }
 
-  if (guide) root.append(renderGuide(guide, dest, { banner: override ? null : gs.banner }));
+  if (guide) root.append(renderGuide(guide, dest, { banner: override ? null : gs.banner, currency }));
   else {
     root.append(el('div', { class: 'card' }, el('h3', {}, 'Guide'),
       gs.banner ? el('p', { class: 'banner warn' }, gs.banner) : null,
-      el('p', { class: 'muted small' }, 'No guide yet. Tap Research to get one.')));
+      el('p', { class: 'muted small' }, config.researchEnabled === true ? 'No guide yet. Tap Research to get one.' : 'No guide yet.')));
   }
 
   // The db rules can't tell a delete from any other write (trips is writable at 'interact'), so
@@ -236,7 +280,8 @@ function fixturePage(root, state, ctx) {
   const g = fixture.guide;
   const trip = { destId: 'melbourne', start: g.forDates.start, end: g.forDates.end, status: 'planned', tier: g.tier, travellers: ['demo-1', 'demo-2', 'demo-3', 'demo-4'], tags: ['city', 'food'] };
   root.append(el('p', { class: 'banner warn' }, 'Dev fixture (localhost only). Nothing here saves.'));
-  tripPage(root, { id: 'demo', trip, state: { ...state, guides: {}, research: {} }, store: null, ctx: { ...ctx, viewOnly: true }, rerender, override: g });
+  const placeById = (x) => ctx.placeById(x) || byId(x); // the fixture is a built-in Sydney place
+  tripPage(root, { id: 'demo', trip, state: { ...state, guides: {}, research: {} }, store: null, ctx: { ...ctx, placeById, viewOnly: true }, rerender, override: g });
 }
 
 // The latest render's arguments. Async work (a fetch, a sample call, a write) redraws with these,

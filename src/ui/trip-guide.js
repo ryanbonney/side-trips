@@ -7,13 +7,15 @@ import { el, link } from './dom.js';
 import { mapsLink } from '../links.js';
 import { formatRange } from '../budget.js';
 import { guideHeader, priceHint } from './trip-logic.js';
+import { normaliseAirport } from '../config.js';
 
 export const PLAN_HEADING = 'Sample plan — mix and match';
 export const DRAFT_LABEL = 'Draft, not yet researched';
 
 const txt = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 const list = (v) => (Array.isArray(v) ? v.filter((x) => x !== null && typeof x === 'object' || typeof x === 'string') : []);
-const range = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n)) ? formatRange(v) : '');
+// Money is in the planner currency (no conversion); the renderer is told which one.
+const rangeIn = (currency) => (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n)) ? formatRange(v, currency) : '');
 
 function section(title, body) {
   return el('section', { class: 'guide-section' }, el('h3', {}, title), body);
@@ -43,8 +45,9 @@ function recItem(rec, dest, sources, researched) {
     researched ? sourcesFor(rec, sources) : null);
 }
 
-/** The guide card. `banner` is the guideStatus banner (or null). */
-export function renderGuide(guide, dest, { banner = null } = {}) {
+/** The guide card. `banner` is the guideStatus banner (or null); `currency` is the planner currency. */
+export function renderGuide(guide, dest, { banner = null, currency = 'AUD' } = {}) {
+  const range = rangeIn(currency);
   const researched = guide.kind === 'researched';
   const sources = researched ? list(guide.sources).filter((s) => typeof s === 'object') : [];
   const recs = (key) => {
@@ -65,6 +68,7 @@ export function renderGuide(guide, dest, { banner = null } = {}) {
 
     section('Getting there', el('ul', { class: 'plain recs' }, list(guide.gettingThere).filter((o) => typeof o === 'object').map((o) => el('li', { class: 'rec' },
       el('p', {}, el('strong', {}, txt(o.mode)),
+        normaliseAirport(o.from) ? el('span', { class: 'muted' }, ` · from ${normaliseAirport(o.from)}`) : null,
         txt(o.time) ? el('span', { class: 'muted' }, ` · ${txt(o.time)}`) : null,
         range(o.priceRange) ? el('span', { class: 'muted' }, ` · ${range(o.priceRange)} return`) : null),
       txt(o.tradeoff) ? el('p', { class: 'small tradeoff' }, `Trade-off: ${txt(o.tradeoff)}`) : null)))),

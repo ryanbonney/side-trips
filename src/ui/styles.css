@@ -286,6 +286,19 @@ button.linkish {
   font-variant-numeric: tabular-nums;
 }
 button.vote.on { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Trip page: note, suggestions, flights-from picker */
+.trip-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.alt-form textarea { width: 100%; min-width: 0; resize: vertical; }
+.field select, .field textarea { max-width: 100%; }
+.alt-list { display: grid; gap: 8px; }
+.alt { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; overflow-wrap: anywhere; }
+.alt p { margin: 0; }
+.alt-proposal { font-weight: 600; }
+.alt-note { color: var(--muted); }
+.alt-actions { align-items: center; }
+.confirm-inline { display: grid; gap: 6px; }
+.flights-from { max-width: 14rem; }
 .idea-list, .dest-list, .trip-list { display: grid; gap: 10px; }
 .idea-head { display: grid; gap: 2px; }
 .idea-name { font: 600 var(--step-1)/1.25 var(--font-display); }

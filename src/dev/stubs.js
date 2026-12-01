@@ -3,6 +3,10 @@
 //   owner-new     empty planner, viewer is the owner, Claude suggests 3 places (1 unusable)
 //   friend-new    empty planner, viewer is a friend
 //   owner-sydney  the legacy Sydney settings doc, viewer is the owner
+//   owner-boston  a set-up USD planner (home BOS, no research): the viewer is the owner flying from
+//                 JFK, a friend flies from BOS; one trip (suggested by the owner) and one friend's
+//                 alternative. Open #trip/t-portland.
+//   sydney        the legacy Sydney doc with one Melbourne trip (research on, AUD). Open #trip/t-melb.
 // Writes are kept on window.__stubWrites for inspection.
 import { createFakeDb } from './fake-db.js';
 
@@ -23,8 +27,14 @@ function user(id, isOwner, name) {
 
 function sample() {
   const fn = async () => ({ text: '', truncated: false });
-  fn.json = async () => {
+  fn.json = async (prompt) => {
     await new Promise((r) => setTimeout(r, 400));
+    if (String(prompt).includes('drafting a trip guide')) {
+      // The committed draft fixture (dates 2027-03-20..22), with one option priced from JFK.
+      const g = await (await fetch('tests/fixtures/guide-draft.json')).json();
+      g.gettingThere = [{ ...g.gettingThere[0], from: 'JFK', priceRange: [150, 260] }, ...g.gettingThere.slice(1)];
+      return g;
+    }
     return [
       place('Portland', 'Maine', 'PWM', null, 150, [45, 80]),
       place('Cape Cod', 'Massachusetts', null, 'car', 140, [60, 110]),
@@ -34,13 +44,40 @@ function sample() {
   return fn;
 }
 
+const SYDNEY_SETTINGS = { start: '2027-01-01', end: '2027-05-31', periods: [], defaultTier: 'shoestring', home: 'SYD' };
+const asDoc = ({ name, region, searchName, iata, ground, travelMins, minNights, tags, shoestring, mid, comfort }) => ({
+  name, region, searchName, iata, ground, travelMins, minNights, tags,
+  bands: { shoestring: { ...shoestring }, mid: { ...shoestring, ...mid }, comfort: { ...shoestring, ...comfort } },
+});
+
+function bostonSeed() {
+  const trip = { destId: 'portland-me-ab12', start: '2027-03-20', end: '2027-03-22', status: 'idea', travellers: ['u-owner', 'u-friend'], tier: 'shoestring', tags: ['city'], createdBy: 'u-owner', createdAt: '2026-11-29T10:00:00Z', note: 'Lobster rolls and cheap flights that weekend' };
+  return {
+    'settings/main': { setupDone: true, plannerName: 'Weekend Escapes', ownerName: 'Maya', homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD', researchEnabled: false, start: '2027-01-01', end: '2027-06-30', periods: [], defaultTier: 'shoestring' },
+    'destinations/portland-me-ab12': asDoc(place('Portland', 'Maine', 'PWM', null, 150, [45, 80])),
+    'destinations/montreal-cd34': asDoc({ ...place('Montreal', 'Quebec', 'YUL', null, 300, [50, 90]), searchName: 'Montreal, Quebec, Canada' }),
+    'members/u-owner': { displayName: 'Maya', homeCity: 'New York', homeAirport: 'JFK', joinedAt: '2026-11-28T10:00:00Z' },
+    'members/u-friend': { displayName: 'Sam', homeCity: 'Boston', homeAirport: 'BOS', joinedAt: '2026-11-28T11:00:00Z' },
+    'trips/t-portland': trip,
+    'votes/u-friend': { 't-portland': 'alt' },
+    'alts/u-friend': { 't-portland': { start: '2027-04-10', end: '2027-04-12', destId: 'montreal-cd34', note: 'Montreal is cheaper in April <b>really</b>', createdAt: '2026-11-29T12:00:00Z' } },
+  };
+}
+
+function sydneySeed() {
+  return {
+    'settings/main': SYDNEY_SETTINGS,
+    'members/u-owner': { joinedAt: '2026-11-20T10:00:00Z' },
+    'trips/t-melb': { destId: 'melbourne', start: '2027-03-20', end: '2027-03-22', status: 'planned', travellers: ['u-owner'], tier: 'shoestring', tags: ['city'], createdBy: 'u-owner', createdAt: '2026-11-21T10:00:00Z' },
+  };
+}
+
 export function makeStubs(kind) {
-  const seed = kind === 'owner-sydney'
-    ? { 'settings/main': { start: '2027-01-01', end: '2027-05-31', periods: [], defaultTier: 'shoestring', home: 'SYD' } }
-    : {};
+  const seed = kind === 'owner-sydney' ? { 'settings/main': SYDNEY_SETTINGS }
+    : kind === 'owner-boston' ? bostonSeed() : kind === 'sydney' ? sydneySeed() : {};
   const { db, writes } = createFakeDb(seed);
   globalThis.__stubWrites = writes;
-  if (kind === 'owner-new' || kind === 'owner-sydney') return { db, user: user('u-owner', true, 'Owner Profile'), sample: sample() };
+  if (kind === 'owner-new' || kind === 'owner-sydney' || kind === 'owner-boston' || kind === 'sydney') return { db, user: user('u-owner', true, 'Owner Profile'), sample: sample() };
   if (kind === 'friend-new') return { db, user: user('u-friend', false, 'Friend Profile'), sample: null };
   return null;
 }

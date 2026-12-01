@@ -164,3 +164,54 @@ test('budgetSummary for a traveller flying from elsewhere', () => {
   const other = budgetSummary({ ...base, viewerAirport: 'LAX', homeAirport: 'SYD', guide });
   assert.equal(other.rows[0].text, 'From LAX: see flight links');
 });
+
+// ---- Task 9: alternatives and per-person airports ----
+import {
+  altProposal, altBackerIds, canUseAlt, checkAlt, travellerAirports, flightOrigins, originCity, useAltError,
+} from '../src/ui/trip-logic.js';
+
+test('altProposal: place, dates or both, as plain text', () => {
+  assert.equal(altProposal({ destId: 'x', start: null, end: null }, 'Portland'), 'Portland');
+  assert.equal(altProposal({ destId: null, start: '2027-02-12', end: '2027-02-14' }, null), 'Fri, 12 Feb – Sun, 14 Feb');
+  assert.equal(altProposal({ destId: 'x', start: '2027-02-12', end: '2027-02-12' }, 'Portland'), 'Portland, Fri, 12 Feb');
+  assert.equal(altProposal({ destId: 'gone', start: null, end: null }, null), 'a place that isn’t on the list');
+  assert.equal(altProposal(null, null), '');
+});
+
+test('altBackerIds: the author counts as a backer, once', () => {
+  assert.deepEqual(altBackerIds({ author: 'a', backers: ['b', 'a', 'c'] }), ['a', 'b', 'c']);
+  assert.deepEqual(altBackerIds({ author: 'a', backers: [] }), ['a']);
+});
+
+test('canUseAlt: only the trip suggester or the planner owner', () => {
+  assert.equal(canUseAlt({ createdBy: 'me' }, 'me', false), true);
+  assert.equal(canUseAlt({ createdBy: 'x' }, 'me', true), true);
+  assert.equal(canUseAlt({ createdBy: 'x' }, 'me', false), false);
+  assert.equal(canUseAlt({}, null, false), false);
+  assert.equal(canUseAlt({ createdBy: undefined }, undefined, false), false);
+});
+
+test('checkAlt: needs new dates, another place or both; note ≤ 280', () => {
+  assert.equal(checkAlt({ start: '', end: '', destId: '', note: '' }), 'Pick new dates, another place, or both.');
+  assert.equal(checkAlt({ start: '2027-02-12', end: '', destId: 'x', note: '' }), 'Pick both a start and an end date, or leave both blank.');
+  assert.equal(checkAlt({ start: '', end: '', destId: 'x', note: 'y'.repeat(281) }), 'Keep the note to 280 characters.');
+  assert.equal(checkAlt({ start: '2027-02-12', end: '2027-02-14', destId: '', note: 'cheap flights' }), null);
+});
+
+test('travellerAirports, flightOrigins and originCity', () => {
+  const config = { homeAirport: 'BOS', homeCity: 'Boston' };
+  const members = { a: { homeAirport: 'jfk', homeCity: 'New York' }, b: {}, c: { homeAirport: 'BOS' } };
+  const trip = { travellers: ['a', 'b', 'c'] };
+  assert.deepEqual(travellerAirports(trip, members, config), ['JFK', 'BOS']);
+  assert.deepEqual(flightOrigins(trip, members, config, 'a'), { options: ['JFK', 'BOS'], viewer: 'JFK' });
+  // A viewer who isn't going still gets their own airport, first.
+  assert.deepEqual(flightOrigins({ travellers: ['b'] }, { ...members, z: { homeAirport: 'LAX' } }, config, 'z'), { options: ['LAX', 'BOS'], viewer: 'LAX' });
+  assert.equal(originCity('JFK', trip, members, config), 'New York');
+  assert.equal(originCity('BOS', trip, members, config), 'Boston');
+});
+
+test('useAltError: words for a failed Use this', () => {
+  assert.equal(useAltError(new Error('alt-gone')), 'That suggestion was withdrawn.');
+  assert.equal(useAltError(new TypeError('that place is not available any more')), 'That place is not available any more.');
+  assert.equal(useAltError(new Error('network')), null);
+});
