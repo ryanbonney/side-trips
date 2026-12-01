@@ -126,9 +126,10 @@ export function myTripsFilter(trips, uid) {
 export function placesInUse(trips, alts) {
   const out = new Set();
   for (const t of Object.values(trips || {})) if (t && typeof t.destId === 'string') out.add(t.destId);
+  // An alternative only counts while its trip exists.
   for (const doc of Object.values(alts || {})) {
     if (!isObj(doc)) continue;
-    for (const a of Object.values(doc)) if (isObj(a) && typeof a.destId === 'string') out.add(a.destId);
+    for (const [tripId, a] of Object.entries(doc)) if (isObj(a) && typeof a.destId === 'string' && isObj(trips?.[tripId])) out.add(a.destId);
   }
   return out;
 }
@@ -322,6 +323,11 @@ export function originCity(airport, trip, members, config) {
     if (city && airportOfMember(m, config) === airport) return city;
   }
   return typeof config?.homeCity === 'string' ? config.homeCity : '';
+}
+
+/** Where links search from: the airport (or null) and a city, falling back to the planner's home city. */
+export function originFor(airport, trip, members, config) {
+  return { airport: airport || null, city: airport ? originCity(airport, trip, members, config) : (typeof config?.homeCity === 'string' ? config.homeCity : '') };
 }
 
 // The store's own reasons a "Use this" can be refused (store.useAlt), shown as written.

@@ -12,7 +12,7 @@ import { myId, owner, displayNames, airportOf } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
-  flightOrigins, originCity, travellerAirports, voteSummary, tally, altsFor,
+  flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor,
 } from './trip-logic.js';
 import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
@@ -148,7 +148,7 @@ function linksCard(id, trip, dest, state, ctx, uid, rerender) {
   const { options, viewer } = flightOrigins(trip, members, ctx.config, uid);
   const picked = ui.flightsFrom?.tripId === id && options.includes(ui.flightsFrom.airport) ? ui.flightsFrom.airport : null;
   const from = picked || viewer || options[0] || null;
-  const origin = { airport: from, city: from ? originCity(from, trip, members, ctx.config) : '' };
+  const origin = originFor(from, trip, members, ctx.config);
   const groups = groupLinks(buildLinks({ dest, start: trip.start, end: trip.end, travellers, origin, sydney: ctx.config.isSydney === true }));
   let picker = null;
   if (dest.iata && options.length > 1) {

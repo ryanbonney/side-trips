@@ -138,7 +138,7 @@ export function render(root, state, store, ctx) {
   root.append(el('p', { class: 'muted' },
     memberIds.length
       ? `Numbers show how many of the ${memberIds.length} in the group are free that day.`
-      : 'Uni dates and breaks for the semester. Free-day counts show up once friends join.'));
+      : 'Dates and breaks for your planner. Free-day counts show up once friends join.'));
 
   if (canJoin(state, ctx, uid)) root.append(joinCard(store, ctx, 'Join to mark the days you’re free and plan trips with the group.'));
 

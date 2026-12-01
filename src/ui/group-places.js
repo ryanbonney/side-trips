@@ -4,6 +4,7 @@
 // Claude's suggestions are untrusted: each is validated (fromSuggestion) before it is shown.
 import { el, toast, inlineError } from './dom.js';
 import { validateDestination, buildPlacesPrompt } from '../places.js';
+import { DESTINATIONS } from '../destinations.js';
 import { placesInUse } from './trip-logic.js';
 import { manualPlaceForm, blankManual, placeLine, suggestionsFrom } from './setup.js';
 
@@ -129,25 +130,29 @@ export function placesCard(state, store, ctx, rerender) {
   const used = placesInUse(state?.trips, state?.alts);
   if (ui.confirmDelete && (used.has(ui.confirmDelete) || !list.some((p) => p.id === ui.confirmDelete))) ui.confirmDelete = null;
   const invalid = ctx.places?.invalidCount || 0;
+  const builtIn = ctx.config?.isSydney ? DESTINATIONS.length : 0;
+  // Suggestions are checked against everything on the list, built-ins included.
+  const known = [...list, ...(Array.isArray(ctx.places) ? ctx.places : [])];
   const card = el('section', { class: 'card places-manager', 'aria-label': 'Places' },
     el('h3', {}, `Places (${list.filter((p) => !p.hidden).length})`),
     el('p', { class: 'muted small' }, 'Where the group can go. Hidden places leave Find and Ideas, but trips to them still work.'),
     invalid ? el('p', { class: 'banner warn' }, `${invalid} place${invalid === 1 ? '' : 's'} couldn't be shown`) : null,
     list.length
       ? el('ul', { class: 'plain place-list' }, list.map((p) => placeRow(p, used.has(p.id), store, ctx, rerender)))
-      : el('p', { class: 'muted small' }, 'No places yet. Add one below.'));
+      : (builtIn ? null : el('p', { class: 'muted small' }, 'No places yet. Add one below.')),
+    builtIn ? el('p', { class: 'muted small' }, `Plus ${builtIn} built-in Sydney places.`) : null);
 
   const suggestArea = el('div', { class: 'suggest-row' });
   if (ctx.sample) {
     suggestArea.append(
-      el('button', { type: 'button', disabled: ui.asking || !!ui.busy, onclick: () => suggest(ctx, list, rerender) }, ui.asking ? 'Thinking…' : 'Suggest more places'),
+      el('button', { type: 'button', disabled: ui.asking || !!ui.busy, onclick: () => suggest(ctx, known, rerender) }, ui.asking ? 'Thinking…' : 'Suggest more places'),
       el('p', { class: 'muted small' }, `Claude suggests places from ${ctx.config?.homeCity || 'home'} with rough prices. You pick which to add.`));
   } else {
     suggestArea.append(el('p', { class: 'muted small' }, 'Claude suggestions aren’t available here. Add places by hand below.'));
   }
   card.append(suggestArea);
   if (ui.suggestNote) card.append(inlineError(ui.suggestNote));
-  if (ui.suggestions) card.append(suggestionsBox(list, store, ctx, rerender));
+  if (ui.suggestions) card.append(suggestionsBox(known, store, ctx, rerender));
 
   card.append(manualPlaceForm({
     m: ui.manual, open: ui.manualOpen, onToggle: (open) => { ui.manualOpen = open; },

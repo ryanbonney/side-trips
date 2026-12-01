@@ -86,6 +86,7 @@ export function makeStubs(kind) {
     : kind === 'owner-boston' || kind === 'friend-boston' ? bostonSeed() : kind === 'sydney' ? sydneySeed() : {};
   const { db, writes } = createFakeDb(seed);
   globalThis.__stubWrites = writes;
+  globalThis.__stubDb = db; // dev only: lets a smoke test make a remote change
   if (kind === 'owner-new' || kind === 'owner-sydney' || kind === 'owner-boston' || kind === 'sydney') return { db, user: user('u-owner', true, 'Owner Profile'), sample: sample() };
   if (kind === 'friend-boston') return { db, user: user('u-friend', false, 'Friend Profile'), sample: null };
   if (kind === 'friend-new') return { db, user: user('u-friend', false, 'Friend Profile'), sample: null };

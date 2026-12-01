@@ -87,7 +87,9 @@ export function settingsChanges(form, saved) {
   const patch = {};
   for (const [k, v] of Object.entries(next)) {
     const before = k === 'homeAirport' ? savedAirport : k === 'periods' ? (Array.isArray(s.periods) ? s.periods.map((p) => ({ name: p?.name, start: p?.start, end: p?.end, kind: p?.kind })) : null) : s[k];
-    if (canon(v) !== canon(before)) patch[k] = v;
+    // A text field never saved and one saved empty are the same.
+    const same = typeof v === 'string' && (before === undefined || before === null || typeof before === 'string') ? v === txt(before) : canon(v) === canon(before);
+    if (!same) patch[k] = v;
   }
   if ('homeAirport' in patch) patch.home = homeAirport || '';
   return { patch, problems, homeChanged };
@@ -110,7 +112,12 @@ const details = { values: {}, saving: false };
 
 // Async work redraws with the latest render's arguments, never a stale closure's.
 let latest = null;
-const rerender = () => { const L = latest; if (L && L.root.dataset.route === 'group') { clear(L.root); render(L.root, L.state, L.store, L.ctx); } };
+const rerender = () => {
+  const L = latest;
+  if (!L || L.root.dataset.route !== 'group') return;
+  if (typeof L.ctx.refresh === 'function') { L.ctx.refresh(); return; }
+  clear(L.root); render(L.root, L.state, L.store, L.ctx);
+};
 
 function membersCard(state, ctx, uid) {
   const ids = Object.keys(state?.members || {});

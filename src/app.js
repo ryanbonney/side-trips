@@ -73,6 +73,8 @@ export function boot() {
     placeById: () => undefined,
     route: 'calendar',
     params: {},
+    // Views redraw through here so they always get the latest shared state.
+    refresh() { render(); },
     viewOnly: true,
     navigate(hash) {
       const h = String(hash).startsWith('#') ? String(hash) : `#${hash}`;
@@ -145,6 +147,7 @@ export function boot() {
   }
 
   function render() {
+    deferred = false;
     const { route, params } = parseHash(location.hash);
     ctx.route = route;
     ctx.params = params;
@@ -198,10 +201,35 @@ export function boot() {
   // No auto-join: joining is a write, so it only happens when the person taps
   // "Join the group" (Calendar and Group views).
 
+  // Group forms keep focus: while someone is typing in the Group view, a shared-state change waits
+  // until focus leaves its form fields (and any tap in progress has finished), then redraws.
+  let deferred = false;
+  let pointerDown = false;
+  const editingGroup = () => {
+    if (view.dataset.route !== 'group') return false;
+    const a = document.activeElement;
+    return !!a && a !== document.body && view.contains(a) && !!a.closest('form, input, select, textarea');
+  };
+  const flushDeferred = () => {
+    if (!deferred || editingGroup()) return;
+    if (pointerDown) return; // pointerup flushes once the tap's click has landed
+    deferred = false;
+    render();
+  };
+  view.addEventListener('focusout', () => setTimeout(flushDeferred, 0));
+  document.addEventListener('focusin', () => setTimeout(flushDeferred, 0));
+  document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  document.addEventListener('pointerup', () => { pointerDown = false; setTimeout(flushDeferred, 0); }, true);
+  document.addEventListener('pointercancel', () => { pointerDown = false; setTimeout(flushDeferred, 0); }, true);
+
   function attach(nextStore) {
     unsubscribe();
     store = nextStore;
-    unsubscribe = store.watchAll((s) => { state = s; render(); });
+    unsubscribe = store.watchAll((s) => {
+      state = s;
+      if (editingGroup()) { deferred = true; return; }
+      render();
+    });
   }
 
   globalThis.addEventListener('hashchange', render);

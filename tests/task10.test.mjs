@@ -104,3 +104,24 @@ test('settingsChanges lists problems in page order', () => {
   assert.match(p[0], /planner name/i);
   assert.match(p.at(-1), /kind/);
 });
+
+test('placesInUse ignores alternatives on trips that no longer exist', () => {
+  const trips = { t1: { destId: 'a' } };
+  const alts = { u1: { t1: { destId: 'c' }, gone: { destId: 'd' } } };
+  assert.deepEqual([...placesInUse(trips, alts)].sort(), ['a', 'c']);
+});
+
+test('settingsChanges: a missing saved text field equals an empty one', () => {
+  const { ownerName, ...noOwner } = saved;
+  const f = { ...formOf(saved), ownerName: '' };
+  assert.deepEqual(settingsChanges(f, noOwner).patch, {});
+  assert.deepEqual(settingsChanges({ ...f, ownerName: 'Sam' }, noOwner).patch, { ownerName: 'Sam' });
+});
+
+import { originFor } from '../src/ui/trip-logic.js';
+
+test('originFor: no airport still gives the planner home city (Rome2Rio needs it)', () => {
+  assert.deepEqual(originFor(null, { travellers: [] }, {}, { homeCity: 'Boston' }), { airport: null, city: 'Boston' });
+  assert.deepEqual(originFor('JFK', { travellers: ['u1'] }, { u1: { homeCity: 'New York', homeAirport: 'JFK' } }, { homeCity: 'Boston', homeAirport: 'BOS' }), { airport: 'JFK', city: 'New York' });
+  assert.deepEqual(originFor(null, {}, {}, {}), { airport: null, city: '' });
+});
