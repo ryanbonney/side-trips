@@ -74,7 +74,7 @@ test('watchAll subscribes once per collection and shares subscriptions', async (
   assert.deepEqual([...ctl.subscriptions].sort(),
     ['availability', 'destinations', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
   a();
-  assert.equal(ctl.listenerCount(), 7);
+  assert.equal(ctl.listenerCount(), 8);
   b();
   assert.equal(ctl.listenerCount(), 0);
 });
