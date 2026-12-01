@@ -10,7 +10,7 @@ Hi! This is a small trip planner for you and your friends. You pick the dates ev
 ## Setting it up
 
 1. Ask Claude to publish `side-trips.html` as an artifact. Paste in the settings below when it asks for capabilities (or just say "use the capabilities in HANDOFF.md").
-2. Open the page. The first person to open it is the owner, and a short setup page appears: your name, your home city, your dates, and a few places to start with.
+2. Whoever publishes it is the owner. Open the page and a short setup page appears: your name, your home city, your dates, and a few places to start with.
 3. Finish setup. Your planner is now ready.
 4. Press Share and invite friends as Contributors. Contributors can mark their free days, vote, and add trip ideas. Viewers can only look.
 

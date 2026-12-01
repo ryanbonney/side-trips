@@ -69,6 +69,7 @@ function stripFixturePage(src) {
   if (start < 0) throw new Error('fixturePage() not found in trip.js');
   const end = src.indexOf('\n}\n', start) + 3;
   src = src.slice(0, start) + src.slice(end);
+  src = src.replace(/^\/\/ Dev-only fixture[^\n]*\n/m, '').replace(/^const fixture = [^\n]*\n/m, '');
   const call = /^.*fixturePage\(root, state, ctx\).*\n/m;
   if (!call.test(src)) throw new Error('fixturePage call not found in trip.js');
   return src.replace(call, '');

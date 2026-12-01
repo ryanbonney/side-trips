@@ -17,6 +17,7 @@ test('bundle has no module syntax or source paths left', () => {
   assert.ok(!html.includes('from "../'));
   assert.ok(!html.includes('src/'), 'src/ path');
   assert.ok(!html.includes('stub='), 'stub=');
+  assert.ok(!html.includes('localhost'), 'localhost');
   assert.ok(!html.includes('dev/stubs'), 'dev stubs');
   assert.ok(!html.includes('tests/fixtures'), 'fixtures');
   assert.ok(!html.includes('rel="stylesheet" href="src'), 'external css');
