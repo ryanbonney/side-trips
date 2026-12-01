@@ -456,3 +456,30 @@ test('deleteTrip deletes only trips/<id>', async () => {
   await assert.rejects(store.deleteTrip(''), TypeError);
   w.unsub();
 });
+
+test('completeSetup sets the settings doc when absent, validating fields', async () => {
+  const { ctl, store } = setup();
+  const good = { plannerName: " Maya's Side Trips ", ownerName: 'Maya', homeCity: 'Boston', homeAirport: 'bos', currency: 'usd', researchEnabled: false };
+  await assert.rejects(store.completeSetup({ ...good, homeAirport: 'Boston' }), TypeError);
+  await assert.rejects(store.completeSetup({ ...good, currency: 'usd1' }), TypeError);
+  await assert.rejects(store.completeSetup({ ...good, plannerName: 'x'.repeat(41) }), TypeError);
+  await assert.rejects(store.completeSetup({ ...good, researchEnabled: 'yes' }), TypeError);
+  assert.equal(ctl.writes.length, 0);
+  await store.completeSetup(good);
+  assert.equal(ctl.writes.length, 1);
+  assert.equal(ctl.writes[0].op, 'set');
+  assert.equal(ctl.writes[0].path, 'settings/main');
+  assert.equal(ctl.writes[0].data.setupDone, true);
+  assert.equal(ctl.writes[0].data.plannerName, "Maya's Side Trips");
+  assert.equal(ctl.writes[0].data.homeAirport, 'BOS');
+  assert.equal(ctl.writes[0].data.currency, 'USD');
+});
+
+test('completeSetup updates an existing settings doc', async () => {
+  const { db, ctl, store } = setup();
+  await db.doc('settings/main').set({ start: '2027-01-01', end: '2027-05-31', periods: [], defaultTier: 'shoestring', home: 'BOS' });
+  ctl.writes.length = 0;
+  await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: null, currency: 'USD', researchEnabled: false });
+  assert.equal(ctl.writes.at(-1).op, 'update');
+  assert.equal(ctl.writes.at(-1).data.setupDone, true);
+});

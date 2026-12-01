@@ -47,5 +47,5 @@ export function isFreeByDefault(date, periods) {
   if (on.some(p => p.kind === 'break' || p.kind === 'holiday')) return true;
   const dow = new Date(toMs(date)).getUTCDay();
   const weekend = dow === 0 || dow === 6;
-  return weekend && !on.some(p => p.kind === 'exams' || p.kind === 'study');
+  return weekend && !on.some(p => p.kind === 'exams' || p.kind === 'study' || p.kind === 'busy');
 }

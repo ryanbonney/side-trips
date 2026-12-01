@@ -28,7 +28,7 @@ export const STATUSES = ['idea', 'planned', 'booked', 'done'];
 export { TIERS };
 const VOTES = ['up', 'down', 'meh'];
 const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags'];
-const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home'];
+const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled'];
 const OPEN_RESEARCH = ['queued', 'researching'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -302,7 +302,45 @@ export function createStore(db, userId) {
     });
   });
 
+  // Owner-only first-run setup (settings write is admin). Validates, then sets the doc when absent
+  // or updates it when present. Never touches other settings on an existing doc.
+  const completeSetup = guard(async (fields) => {
+    if (!isObj(fields)) throw new TypeError('fields must be an object');
+    const text = (v, max, name, { allowEmpty = false } = {}) => {
+      if (typeof v !== 'string') throw new TypeError(`${name} must be a string`);
+      const t = v.trim();
+      if ((!t && !allowEmpty) || t.length > max) throw new TypeError(`${name} must be 1-${max} characters`);
+      return t;
+    };
+    const plannerName = text(fields.plannerName, 40, 'plannerName');
+    const ownerName = text(fields.ownerName, 40, 'ownerName');
+    const homeCity = text(fields.homeCity, 80, 'homeCity');
+    let homeAirport = null;
+    if (fields.homeAirport != null && fields.homeAirport !== '') {
+      if (typeof fields.homeAirport !== 'string') throw new TypeError('homeAirport must be a string');
+      homeAirport = fields.homeAirport.trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(homeAirport)) throw new TypeError('homeAirport must be 3 letters');
+    }
+    const currency = typeof fields.currency === 'string' ? fields.currency.trim().toUpperCase() : '';
+    if (!/^[A-Z]{3}$/.test(currency)) throw new TypeError('currency must be 3 letters');
+    if (typeof fields.researchEnabled !== 'boolean') throw new TypeError('researchEnabled must be a boolean');
+    const setup = { setupDone: true, plannerName, ownerName, homeCity, homeAirport, currency, researchEnabled: fields.researchEnabled };
+    return serial(`settings/${SETTINGS_ID}`, async () => {
+      const base = await readDoc('settings', SETTINGS_ID);
+      const ref = db.doc(`settings/${SETTINGS_ID}`);
+      if (!base) {
+        const sydney = homeAirport === 'SYD';
+        await ref.set({
+          start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: sydney ? UNSW_2027 : [], defaultTier: 'shoestring',
+          home: homeAirport || '', ...setup,
+        });
+      } else {
+        await ref.update(setup);
+      }
+    });
+  });
+
   return {
-    readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    completeSetup, readOnly, watchAll, joinGroup, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
   };
 }

@@ -37,3 +37,8 @@ test('busy by default', () => {
     assert.equal(isFreeByDefault(d, UNSW_2027), false, d);
   }
 });
+
+test('weekends inside a busy period are not free', () => {
+  assert.equal(isFreeByDefault('2027-03-06', [{ name: 'x', kind: 'busy', start: '2027-03-01', end: '2027-03-07' }]), false);
+  assert.equal(isFreeByDefault('2027-03-06', []), true);
+});
