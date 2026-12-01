@@ -567,3 +567,51 @@ test('settingsStatus: unknown until settings confirm, then found or absent', asy
   assert.equal(wc.get().settingsStatus, 'unknown');
   wc.unsub();
 });
+
+test('completeSetup writes start, end and periods in the same single write', async () => {
+  const { ctl, store } = setup();
+  const periods = [{ name: 'Spring break', start: '2027-03-13', end: '2027-03-21', kind: 'break' }];
+  await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD', researchEnabled: false,
+    start: '2027-01-10', end: '2027-05-20', periods });
+  assert.equal(ctl.writes.length, 1);
+  assert.equal(ctl.writes[0].op, 'set');
+  assert.equal(ctl.writes[0].data.start, '2027-01-10');
+  assert.equal(ctl.writes[0].data.end, '2027-05-20');
+  assert.deepEqual(ctl.writes[0].data.periods, periods);
+  assert.equal(ctl.writes[0].data.setupDone, true);
+});
+
+test('completeSetup on an existing doc includes given dates in its one update', async () => {
+  const { db, ctl, store } = setup();
+  await db.doc('settings/main').set({ start: '2027-01-01', end: '2027-05-31', periods: [], defaultTier: 'shoestring', home: 'BOS' });
+  ctl.writes.length = 0;
+  await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: null, currency: 'USD', researchEnabled: false,
+    start: '2027-02-01', end: '2027-06-01', periods: [] });
+  assert.equal(ctl.writes.length, 1);
+  assert.equal(ctl.writes[0].op, 'update');
+  assert.equal(ctl.writes[0].data.start, '2027-02-01');
+  assert.deepEqual(ctl.writes[0].data.periods, []);
+});
+
+test('completeSetup rejects bad dates or periods before writing', async () => {
+  const { ctl, store } = setup();
+  const base = { plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD', researchEnabled: false, start: '2027-01-10', end: '2027-05-20' };
+  const p = { name: 'X', start: '2027-03-01', end: '2027-03-02', kind: 'break' };
+  for (const bad of [
+    { periods: [{ ...p, kind: 'party' }] },
+    { periods: [{ ...p, name: '' }] },
+    { periods: [{ ...p, name: 'x'.repeat(61) }] },
+    { periods: [{ ...p, end: '2027-02-01' }] },
+    { periods: [{ ...p, start: '2027-02-30' }] },
+    { periods: 'nope' },
+    { start: '2027-06-01' },
+    { end: '2028-02-20' },
+    { start: undefined },
+  ]) {
+    await assert.rejects(store.completeSetup({ ...base, ...bad }), TypeError, JSON.stringify(bad));
+  }
+  assert.equal(ctl.writes.length, 0);
+  for (const kind of ['break', 'holiday', 'exams', 'busy', 'study', 'teaching', 'orientation']) {
+    await store.completeSetup({ ...base, periods: [{ ...p, kind }] });
+  }
+});

@@ -113,7 +113,7 @@ export function boot() {
     return plannerConfig(state?.settingsStatus === 'found' ? state.settings : undefined);
   }
 
-  // 'loading' | 'error' | 'app' | 'setup' | 'not-set-up'. Setup is never chosen until the
+  // 'loading' | 'checking' | 'error' | 'app' | 'setup' | 'not-set-up'. Setup is never chosen until the
   // settings collection has confirmed there is no finished setup and loading is over.
   function decideGate(config) {
     if (!capsKnown || !state) return 'loading';
@@ -124,8 +124,8 @@ export function boot() {
     if (config.setup === 'done') return 'app';
     if (state.loading) return 'loading';
     const o = owner(ctx.user);
-    if (!o.known) o.promise.then(() => render());
-    return gateFor(config, o.known ? o.value === true : null);
+    if (!o.known) { o.promise.then(() => render()); return 'checking'; }
+    return gateFor(config, o.value === true);
   }
 
   function renderHeader(config, gate) {
@@ -170,6 +170,8 @@ export function boot() {
         const ownerName = typeof state?.settings?.ownerName === 'string' ? state.settings.ownerName.trim() : '';
         showOnly(gate, el('div', { class: 'card not-set-up' },
           el('p', {}, `This planner isn't set up yet. Ask ${ownerName || 'the owner'} to finish setup.`)));
+      } else if (gate === 'checking') {
+        showOnly(gate, el('p', { class: 'muted' }, 'Checking this planner…'));
       } else if (gate === 'error') {
         showOnly(gate, el('p', { class: 'muted' }, "This planner couldn't be loaded. Reload to try again."));
       } else if (view.dataset.route !== 'loading') {

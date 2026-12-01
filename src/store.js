@@ -37,6 +37,8 @@ const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'ta
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
+const PERIOD_KINDS = ['break', 'holiday', 'exams', 'busy', 'study', 'teaching', 'orientation'];
+const SETUP_MAX_DAYS = 400;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nowIso = () => new Date().toISOString();
@@ -523,6 +525,27 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (!/^[A-Z]{3}$/.test(currency)) throw new TypeError('currency must be 3 letters');
     if (typeof fields.researchEnabled !== 'boolean') throw new TypeError('researchEnabled must be a boolean');
     const setup = { setupDone: true, plannerName, ownerName, homeCity, homeAirport, currency, researchEnabled: fields.researchEnabled };
+    // Optional dates and breaks land in the same write, so setup is never half-saved.
+    if ('start' in fields || 'end' in fields) {
+      const { start, end } = fields;
+      if (!isDate(start) || !isDate(end)) throw new TypeError('start and end must both be YYYY-MM-DD dates');
+      if (end < start) throw new TypeError('end must be on or after start');
+      if (nightsBetween(start, end) > SETUP_MAX_DAYS) throw new TypeError(`dates can cover at most ${SETUP_MAX_DAYS} days`);
+      setup.start = start;
+      setup.end = end;
+    }
+    if ('periods' in fields) {
+      if (!Array.isArray(fields.periods)) throw new TypeError('periods must be a list');
+      setup.periods = fields.periods.map((p, i) => {
+        if (!isObj(p)) throw new TypeError(`period ${i + 1} must be an object`);
+        const name = typeof p.name === 'string' ? p.name.trim() : '';
+        if (!name || name.length > 60) throw new TypeError(`period ${i + 1}: name must be 1-60 characters`);
+        if (!isDate(p.start) || !isDate(p.end)) throw new TypeError(`period ${i + 1}: dates must be YYYY-MM-DD`);
+        if (p.end < p.start) throw new TypeError(`period ${i + 1}: end before start`);
+        if (!PERIOD_KINDS.includes(p.kind)) throw new TypeError(`period ${i + 1}: bad kind`);
+        return { name, start: p.start, end: p.end, kind: p.kind };
+      });
+    }
     return serial(`settings/${SETTINGS_ID}`, async () => {
       const base = await readDoc('settings', SETTINGS_ID);
       const ref = db.doc(`settings/${SETTINGS_ID}`);

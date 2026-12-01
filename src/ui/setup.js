@@ -1,5 +1,5 @@
 // First-run setup for a new planner's owner: one scrolling page. Nothing is written until
-// "Finish setup" is tapped; then settings (completeSetup + dates and breaks), each kept place,
+// "Finish setup" is tapped; then settings in one write (completeSetup with dates and breaks), each kept place,
 // and the owner's own member record, in that order.
 // Claude's suggestions are untrusted: each is validated (fromSuggestion) and shown for review.
 import { el, clear, inlineError } from './dom.js';
@@ -143,6 +143,7 @@ function freshDraft() {
 // Unsaved answers survive the re-renders that every shared-state change causes.
 let draft = freshDraft();
 let mounted = null; // { root, node, refresh }
+let rowSeq = 0; // stable ids for break rows and hand-added places
 const latest = { store: null }; // the store from the latest render
 
 /** True while Finish is running or part-way done, so the app keeps this page up. */
@@ -156,7 +157,7 @@ const formOf = (d) => ({
 });
 const placesToSave = (d) => [
   ...(d.suggestions ? d.suggestions.places.filter((_, i) => d.suggestions.keep[i]) : []),
-  ...d.manualPlaces,
+  ...d.manualPlaces.map((row) => row.place),
 ];
 
 function bind(input, get, set, after) {
@@ -217,7 +218,7 @@ function build(root, state, store, ctx) {
       const n = i + 1;
       const kind = el('select', { 'aria-label': `Break ${n} kind` }, BREAK_KINDS.map((k) => el('option', { value: k }, KIND_LABEL[k])));
       const remove = el('button', { type: 'button', class: 'linkish' }, 'Remove');
-      remove.addEventListener('click', () => { d.breaks.splice(i, 1); refreshBreaks(); });
+      remove.addEventListener('click', () => { d.breaks = d.breaks.filter((x) => x.id !== b.id); refreshBreaks(); });
       breaksBox.append(el('fieldset', { class: 'period-row break-row' },
         el('legend', {}, `Break ${n}`),
         el('label', { class: 'span2' }, el('span', { class: 'muted small' }, 'Name'),
@@ -229,7 +230,7 @@ function build(root, state, store, ctx) {
     });
   }
   const addBreak = el('button', { type: 'button' }, 'Add a break');
-  addBreak.addEventListener('click', () => { d.breaks.push({ name: '', start: '', end: '', kind: 'break' }); refreshBreaks(); });
+  addBreak.addEventListener('click', () => { d.breaks.push({ id: ++rowSeq, name: '', start: '', end: '', kind: 'break' }); refreshBreaks(); });
   refreshBreaks();
 
   // Places
@@ -263,10 +264,10 @@ function build(root, state, store, ctx) {
     }
     if (d.manualPlaces.length) {
       const list = el('ul', { class: 'plain place-list' });
-      d.manualPlaces.forEach((p, i) => {
+      d.manualPlaces.forEach((row) => {
         const rm = el('button', { type: 'button', class: 'linkish' }, 'Remove');
-        rm.addEventListener('click', () => { d.manualPlaces.splice(i, 1); refreshPlaces(); });
-        list.append(el('li', { class: 'place-pick' }, placeLine(p), rm));
+        rm.addEventListener('click', () => { d.manualPlaces = d.manualPlaces.filter((x) => x.id !== row.id); refreshPlaces(); });
+        list.append(el('li', { class: 'place-pick' }, placeLine(row.place), rm));
       });
       placesBox.append(el('h3', {}, 'Added by you'), list);
     }
@@ -300,7 +301,7 @@ function build(root, state, store, ctx) {
       if (!/^[A-Z]{3}$/.test(cur)) { errs.append(inlineError('Pick a currency above first.')); return; }
       const r = manualPlace(m, cur);
       if (!r.place) { errs.append(inlineError(r.problems.join(' '))); return; }
-      d.manualPlaces.push(r.place);
+      d.manualPlaces.push({ id: ++rowSeq, place: r.place });
       d.manual = blankManual();
       d.manualOpen = true;
       refreshPlaces();
@@ -410,13 +411,11 @@ async function finish(store, ctx, refresh) {
       await store.completeSetup({
         plannerName: plannerTitle(form), ownerName: name, homeCity: txt(form.city),
         homeAirport: normaliseAirport(form.airport), currency: form.currency.trim().toUpperCase(), researchEnabled: false,
+        start: form.start, end: form.end,
+        periods: form.breaks.map((b) => ({ name: txt(b.name), start: b.start, end: b.end, kind: b.kind })),
       });
       d.savedSettings = true;
     }
-    await store.updateSettings({
-      start: form.start, end: form.end,
-      periods: form.breaks.map((b) => ({ name: txt(b.name), start: b.start, end: b.end, kind: b.kind })),
-    });
     for (const p of placesToSave(d)) {
       if (d.added.has(p)) continue;
       await store.addDestination(p);
