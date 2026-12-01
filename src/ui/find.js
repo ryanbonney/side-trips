@@ -1,8 +1,8 @@
 // Find a trip (last minute): pick dates, tier and sort; see destinations that fit with cost,
-// travel time and friends free. Suggests, never decides: the finder only ranks. A trip is created
+// travel time (from the planner's home) and friends free. Places are ctx.places; prices are estimates
+// in ctx.config.currency. Suggests, never decides: the finder only ranks. A trip is created
 // only after someone taps a card AND confirms "Create trip to X for these dates?".
 import { el, clear, inlineError } from './dom.js';
-import { DESTINATIONS } from '../destinations.js';
 import { formatRange } from '../budget.js';
 import { rankDestinations } from '../finder.js';
 import { freeCountByDate } from '../store.js';
@@ -53,11 +53,14 @@ export function render(root, state, store, ctx) {
 
   const { start: calStart, end: calEnd, periods } = calendarSettings(state?.settings);
   const memberIds = Object.keys(state?.members || {});
+  const places = ctx.places || [];
+  const currency = ctx.config?.currency || 'AUD';
+  const homeCity = ctx.config?.homeCity || '';
   const free = freeCountByDate({ ...state, settings: { start: calStart, end: calEnd } }, periods, memberIds);
   let rows;
   try {
     rows = rankDestinations({
-      destinations: DESTINATIONS, start: ui.start, end: ui.end, tier, travellers: 1,
+      destinations: places, start: ui.start, end: ui.end, tier, travellers: 1,
       freeCountByDate: free, votesByDest: votesByDest(state?.trips, state?.votes), sort: ui.sort,
     });
   } catch {
@@ -69,7 +72,7 @@ export function render(root, state, store, ctx) {
   if (people !== 1) {
     // Re-rank with the real head-count: mid and comfort stays are split between people.
     rows = rankDestinations({
-      destinations: DESTINATIONS, start: ui.start, end: ui.end, tier, travellers: people,
+      destinations: places, start: ui.start, end: ui.end, tier, travellers: people,
       freeCountByDate: free, votesByDest: votesByDest(state?.trips, state?.votes), sort: ui.sort,
     });
   }
@@ -84,18 +87,21 @@ export function render(root, state, store, ctx) {
   root.append(el('div', { class: 'row find-summary' },
     el('p', { class: 'muted small' },
       `${shortDate(ui.start)} – ${shortDate(ui.end)}`, nights != null ? ` · ${nightsText(nights)}` : '',
-      memberIds.length ? ` · ${freeCount} of ${memberIds.length} friends free every day` : ''),
+      memberIds.length ? ` · ${freeCount} of ${memberIds.length} friends free every day` : '',
+      homeCity ? ` · travel times from ${homeCity}` : ''),
     el('label', { class: 'people', for: 'find-people' }, el('span', { class: 'small' }, 'Cost split for'), peopleInput)));
 
   if (!rows.length) {
-    root.append(el('p', { class: 'muted' }, 'Nothing on the list fits a trip that short. Try a longer window.'));
+    root.append(el('p', { class: 'muted' }, places.length
+      ? 'Nothing on the list fits a trip that short. Try a longer window.'
+      : 'There are no places on the list yet. The owner can add some on the Group tab.'));
     return;
   }
 
   const create = (dest) => {
     ui.busy = true; rerender();
     Promise.resolve()
-      .then(() => store.addTrip({ destId: dest.id, start: ui.start, end: ui.end, tags: dest.tags.filter((t) => TAGS.includes(t)) }))
+      .then(() => store.addTrip({ destId: dest.id, start: ui.start, end: ui.end, tags: (dest.tags || []).filter((t) => TAGS.includes(t)) }))
       .then((id) => { ui.confirm = null; ui.busy = false; ctx.navigate(`#trip/${encodeURIComponent(id)}`); })
       .catch((e) => { ui.busy = false; ctx.reportError(e); rerender(); });
   };
@@ -109,7 +115,7 @@ export function render(root, state, store, ctx) {
         disabled: ctx.viewOnly, onclick: () => { ui.confirm = asking ? null : dest.id; rerender(); },
       },
       el('span', { class: 'dest-name' }, dest.name, el('span', { class: 'muted small' }, ` · ${dest.region}`)),
-      el('span', { class: 'dest-cost' }, `${formatRange(total)} pp`),
+      el('span', { class: 'dest-cost' }, `${formatRange(total, currency)} pp`),
       el('span', { class: 'muted small dest-meta' },
         `${how} · about ${formatMins(dest.travelMins)}`,
         memberIds.length ? ` · ${f} of ${memberIds.length} free` : '',

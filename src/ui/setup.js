@@ -124,7 +124,56 @@ export function manualPlace(f, currency) {
 
 // ---- Page ----
 
-const blankManual = () => ({
+/** The hand-entered place form (setup and Group → Places). onAdd(place, button) gets a validated place. */
+export function manualPlaceForm({ m, open, onToggle, currency, onAdd }) {
+  const wrap = el('details', { class: 'manual-place', open });
+  wrap.addEventListener('toggle', () => onToggle(wrap.open));
+  const errs = el('div', {});
+  const air = bind(el('input', { id: 'mp-airport', type: 'text', maxlength: '3', placeholder: 'e.g. PWM' }), () => m.airport, (v) => { m.airport = v; });
+  const airField = field('mp-airport', 'Destination airport', air);
+  const mode = el('select', { id: 'mp-mode' }, MODES.map((k) => el('option', { value: k }, MODE_LABEL[k])));
+  bind(mode, () => m.mode, (v) => { m.mode = v; }, () => { airField.hidden = m.mode !== 'fly'; });
+  airField.hidden = m.mode !== 'fly';
+  const price = (key, label) => el('div', { class: 'field' },
+    el('span', { class: 'field-label' }, label),
+    el('div', { class: 'date-pair' },
+      bind(el('input', { type: 'number', min: '0', inputmode: 'decimal', placeholder: 'Low', 'aria-label': `${label} low` }), () => m[key][0], (v) => { m[key][0] = v; }),
+      bind(el('input', { type: 'number', min: '0', inputmode: 'decimal', placeholder: 'High', 'aria-label': `${label} high` }), () => m[key][1], (v) => { m[key][1] = v; })));
+  const tags = el('div', { class: 'row tag-picks' }, TAGS.map((t) => {
+    const box = el('input', { type: 'checkbox', checked: m.tags.includes(t) });
+    box.addEventListener('change', () => { m.tags = box.checked ? [...new Set([...m.tags, t])] : m.tags.filter((x) => x !== t); });
+    return el('label', { class: 'tag-pick' }, box, ` ${t}`);
+  }));
+  const add = el('button', { type: 'button' }, 'Add this place');
+  add.addEventListener('click', () => {
+    clear(errs);
+    const cur = currency();
+    if (!/^[A-Z]{3}$/.test(cur)) { errs.append(inlineError('Pick a currency above first.')); return; }
+    const r = manualPlace(m, cur);
+    if (!r.place) { errs.append(inlineError(r.problems.join(' '))); return; }
+    onAdd(r.place, add);
+  });
+  wrap.append(
+    el('summary', {}, 'Add a place'),
+    el('div', { class: 'manual-grid' },
+      field('mp-name', 'Name', bind(el('input', { id: 'mp-name', type: 'text', maxlength: '80' }), () => m.name, (v) => { m.name = v; })),
+      field('mp-region', 'Region', bind(el('input', { id: 'mp-region', type: 'text', maxlength: '80', placeholder: 'State or country' }), () => m.region, (v) => { m.region = v; })),
+      field('mp-mode', 'Getting there', mode),
+      airField,
+      field('mp-hours', 'Door-to-door hours', bind(el('input', { id: 'mp-hours', type: 'number', min: '0', step: '0.25', inputmode: 'decimal' }), () => m.hours, (v) => { m.hours = v; })),
+      field('mp-nights', 'Minimum nights', bind(el('input', { id: 'mp-nights', type: 'number', min: '0', max: '30', step: '1' }), () => m.minNights, (v) => { m.minNights = v; })),
+      el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Tags'), tags),
+      el('p', { class: 'muted small' }, `Rough budget prices per person in ${currency() || 'your currency'}. Higher tiers are worked out from these.`),
+      price('transport', 'Getting there, return'),
+      price('stay', 'Bed per night'),
+      price('food', 'Food per day'),
+      price('activities', 'Activities per day'),
+      price('nightlife', 'Nightlife per day'),
+      errs, add));
+  return wrap;
+}
+
+export const blankManual = () => ({
   name: '', region: '', mode: 'fly', airport: '', hours: '', minNights: '1', tags: [],
   transport: ['', ''], stay: ['', ''], food: ['', ''], activities: ['', ''], nightlife: ['', ''],
 });
@@ -172,7 +221,7 @@ function field(id, label, input, hint) {
   return el('div', { class: 'field' }, el('label', { for: id }, label), input, hint ? el('p', { class: 'muted small' }, hint) : null);
 }
 
-function travelText(p) {
+export function travelText(p) {
   const h = Math.floor(p.travelMins / 60);
   const m = p.travelMins % 60;
   const t = h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
@@ -180,7 +229,7 @@ function travelText(p) {
   return `${how} · ${t} · ${p.minNights === 1 ? '1 night min' : `${p.minNights} nights min`}`;
 }
 
-function placeLine(p) {
+export function placeLine(p) {
   return el('span', { class: 'place-text' },
     el('strong', {}, p.name), el('span', { class: 'muted' }, `, ${p.region}`),
     el('span', { class: 'muted small place-meta' }, `${travelText(p)} · bed ${formatRange(p.bands.shoestring.stayNight, p.currency)}/night (estimate)`));
@@ -275,55 +324,15 @@ function build(root, state, store, ctx) {
   }
 
   function manualForm() {
-    const m = d.manual;
-    const wrap = el('details', { class: 'manual-place', open: d.manualOpen });
-    wrap.addEventListener('toggle', () => { d.manualOpen = wrap.open; });
-    const errs = el('div', {});
-    const air = bind(el('input', { id: 'mp-airport', type: 'text', maxlength: '3', placeholder: 'e.g. PWM' }), () => m.airport, (v) => { m.airport = v; });
-    const airField = field('mp-airport', 'Destination airport', air);
-    const mode = el('select', { id: 'mp-mode' }, MODES.map((k) => el('option', { value: k }, MODE_LABEL[k])));
-    bind(mode, () => m.mode, (v) => { m.mode = v; }, () => { airField.hidden = m.mode !== 'fly'; });
-    airField.hidden = m.mode !== 'fly';
-    const price = (key, label) => el('div', { class: 'field' },
-      el('span', { class: 'field-label' }, label),
-      el('div', { class: 'date-pair' },
-        bind(el('input', { type: 'number', min: '0', inputmode: 'decimal', placeholder: 'Low', 'aria-label': `${label} low` }), () => m[key][0], (v) => { m[key][0] = v; }),
-        bind(el('input', { type: 'number', min: '0', inputmode: 'decimal', placeholder: 'High', 'aria-label': `${label} high` }), () => m[key][1], (v) => { m[key][1] = v; })));
-    const tags = el('div', { class: 'row tag-picks' }, TAGS.map((t) => {
-      const box = el('input', { type: 'checkbox', checked: m.tags.includes(t) });
-      box.addEventListener('change', () => { m.tags = box.checked ? [...new Set([...m.tags, t])] : m.tags.filter((x) => x !== t); });
-      return el('label', { class: 'tag-pick' }, box, ` ${t}`);
-    }));
-    const add = el('button', { type: 'button' }, 'Add this place');
-    add.addEventListener('click', () => {
-      clear(errs);
-      const cur = currencyOf(d);
-      if (!/^[A-Z]{3}$/.test(cur)) { errs.append(inlineError('Pick a currency above first.')); return; }
-      const r = manualPlace(m, cur);
-      if (!r.place) { errs.append(inlineError(r.problems.join(' '))); return; }
-      d.manualPlaces.push({ id: ++rowSeq, place: r.place });
-      d.manual = blankManual();
-      d.manualOpen = true;
-      refreshPlaces();
+    return manualPlaceForm({
+      m: d.manual, open: d.manualOpen, onToggle: (open) => { d.manualOpen = open; }, currency: () => currencyOf(d),
+      onAdd: (place) => {
+        d.manualPlaces.push({ id: ++rowSeq, place });
+        d.manual = blankManual();
+        d.manualOpen = true;
+        refreshPlaces();
+      },
     });
-    wrap.append(
-      el('summary', {}, 'Add a place'),
-      el('div', { class: 'manual-grid' },
-        field('mp-name', 'Name', bind(el('input', { id: 'mp-name', type: 'text', maxlength: '80' }), () => m.name, (v) => { m.name = v; })),
-        field('mp-region', 'Region', bind(el('input', { id: 'mp-region', type: 'text', maxlength: '80', placeholder: 'State or country' }), () => m.region, (v) => { m.region = v; })),
-        field('mp-mode', 'Getting there', mode),
-        airField,
-        field('mp-hours', 'Door-to-door hours', bind(el('input', { id: 'mp-hours', type: 'number', min: '0', step: '0.25', inputmode: 'decimal' }), () => m.hours, (v) => { m.hours = v; })),
-        field('mp-nights', 'Minimum nights', bind(el('input', { id: 'mp-nights', type: 'number', min: '0', max: '30', step: '1' }), () => m.minNights, (v) => { m.minNights = v; })),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Tags'), tags),
-        el('p', { class: 'muted small' }, `Rough budget prices per person in ${currencyOf(d) || 'your currency'}. Higher tiers are worked out from these.`),
-        price('transport', 'Getting there, return'),
-        price('stay', 'Bed per night'),
-        price('food', 'Food per day'),
-        price('activities', 'Activities per day'),
-        price('nightlife', 'Nightlife per day'),
-        errs, add));
-    return wrap;
   }
 
   // Finish

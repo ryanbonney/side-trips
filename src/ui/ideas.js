@@ -1,48 +1,56 @@
-// Ideas: trips with status 'idea', most net votes first, plus a form to add one.
-// Writes only on a tap: Add idea (addTrip) and the vote buttons (my own vote).
+// Ideas: trips with status 'idea', most net votes first, plus "Suggest a trip" (a place, optional
+// dates and an optional note). Writes only on a tap: Suggest a trip (addTrip) and I'm down / Not down
+// (my own vote). "Suggest something else" opens that trip's page with its suggestion form.
+// Places come from ctx.places / ctx.placeById, so any planner's own list works.
 import { el, clear, toast, inlineError } from './dom.js';
-import { DESTINATIONS, byId } from '../destinations.js';
-import { myId } from './me.js';
-import { sortIdeas, checkDates, TAGS } from './trip-logic.js';
+import { myId, displayNames } from './me.js';
+import { sortIdeas, checkDates, TAGS, NOTE_MAX, voteSummary, altsFor } from './trip-logic.js';
 import { voteRow, datesText } from './trip-parts.js';
+import { openAltForm } from './trip-alts.js';
 
 // Unsaved form values survive the re-render that every shared-state change causes.
-const form = { destId: '', start: '', end: '', busy: false };
+const form = { destId: '', start: '', end: '', note: '', busy: false };
 
 function addForm(store, ctx, rerender) {
   const errBox = el('div', {});
+  const places = ctx.places || [];
   const dest = el('select', { id: 'idea-dest', required: true },
     el('option', { value: '', selected: !form.destId }, 'Pick a destination'),
-    DESTINATIONS.map((d) => el('option', { value: d.id, selected: form.destId === d.id }, `${d.name} (${d.region})`)));
+    places.map((d) => el('option', { value: d.id, selected: form.destId === d.id }, `${d.name} (${d.region})`)));
   const start = el('input', { type: 'date', id: 'idea-start', value: form.start });
   const end = el('input', { type: 'date', id: 'idea-end', value: form.end });
+  const note = el('textarea', { id: 'idea-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'e.g. cheap flights that weekend' });
+  note.value = form.note;
   dest.addEventListener('change', () => { form.destId = dest.value; });
-  for (const [input, key] of [[start, 'start'], [end, 'end']]) {
+  for (const [input, key] of [[start, 'start'], [end, 'end'], [note, 'note']]) {
     input.addEventListener('input', () => { form[key] = input.value; });
     input.addEventListener('change', () => { form[key] = input.value; });
   }
-  const add = el('button', { type: 'submit', class: 'primary', disabled: form.busy }, form.busy ? 'Adding…' : 'Add idea');
+  const add = el('button', { type: 'submit', class: 'primary', disabled: form.busy }, form.busy ? 'Adding…' : 'Suggest a trip');
   const f = el('form', { class: 'card add-idea' },
-    el('h3', {}, 'Add an idea'),
+    el('h3', {}, 'Suggest a trip'),
     el('div', { class: 'field' }, el('label', { for: 'idea-dest' }, 'Where'), dest),
     el('div', { class: 'date-pair' },
       el('div', { class: 'field' }, el('label', { for: 'idea-start' }, 'From (optional)'), start),
       el('div', { class: 'field' }, el('label', { for: 'idea-end' }, 'To (optional)'), end)),
+    el('div', { class: 'field' }, el('label', { for: 'idea-note' }, 'Note (optional)'), note),
     errBox, add);
   f.addEventListener('submit', (ev) => {
     ev.preventDefault();
     clear(errBox);
-    const d = byId(dest.value);
-    const problem = !d ? 'Pick a destination.' : checkDates(start.value, end.value);
+    const d = places.find((p) => p.id === dest.value);
+    const text = note.value.trim();
+    const problem = !d ? 'Pick a destination.'
+      : checkDates(start.value, end.value) || (text.length > NOTE_MAX ? `Keep the note to ${NOTE_MAX} characters.` : null);
     if (problem) { errBox.append(inlineError(problem)); return; }
     const dated = !!(start.value && end.value);
     form.busy = true; add.disabled = true;
     Promise.resolve()
       .then(() => store.addTrip({
         destId: d.id, start: dated ? start.value : null, end: dated ? end.value : null,
-        tags: d.tags.filter((t) => TAGS.includes(t)),
+        tags: (d.tags || []).filter((t) => TAGS.includes(t)), note: text || null,
       }))
-      .then(() => { form.destId = ''; form.start = ''; form.end = ''; toast(`${d.name} added to ideas.`); })
+      .then(() => { form.destId = ''; form.start = ''; form.end = ''; form.note = ''; toast(`${d.name} suggested.`); })
       .catch((e) => ctx.reportError(e))
       .finally(() => { form.busy = false; rerender(); });
   });
@@ -63,15 +71,34 @@ export function render(root, state, store, ctx) {
   root.append(el('p', { class: 'muted' }, 'Places someone might like to go. Tap I’m down, Not down or Suggest something else; tap your choice again to take it back.'));
   if (!ctx.viewOnly) root.append(addForm(store, ctx, rerender));
 
-  const ideas = sortIdeas(state?.trips, state?.votes);
+  const ideas = sortIdeas(state?.trips, state?.votes, ctx.placeById);
   if (!ideas.length) {
     root.append(el('p', { class: 'muted' }, state?.loading ? 'Loading ideas…' : 'No ideas yet.'));
     return;
   }
-  root.append(el('ul', { class: 'plain idea-list' }, ideas.map(({ id, trip, dest }) => el('li', { class: 'card idea' },
-    el('div', { class: 'idea-head' },
-      // el() only keeps http(s) hrefs, so in-page routes are buttons that navigate.
-      el('button', { type: 'button', class: 'linkish idea-name', onclick: () => ctx.navigate(`#trip/${encodeURIComponent(id)}`) }, dest.name),
-      el('span', { class: 'muted small' }, `${dest.region} · ${datesText(trip)}`)),
-    voteRow(id, state, store, ctx, uid)))));
+  // Suggesters' names fill in once profiles resolve.
+  const by = [...new Set(ideas.map(({ trip }) => trip.createdBy).filter((x) => typeof x === 'string' && x))];
+  const slots = [];
+  const open = (id) => ctx.navigate(`#trip/${encodeURIComponent(id)}`);
+  root.append(el('ul', { class: 'plain idea-list' }, ideas.map(({ id, trip, dest, votes }) => {
+    const who = typeof trip.createdBy === 'string' && trip.createdBy ? el('span', {}, '…') : null;
+    if (who) slots.push([trip.createdBy, who]);
+    const summary = voteSummary(votes, altsFor(state, id).length);
+    const note = typeof trip.note === 'string' && trip.note.trim() ? trip.note : '';
+    return el('li', { class: 'card idea' },
+      el('div', { class: 'idea-head' },
+        // el() only keeps http(s) hrefs, so in-page routes are buttons that navigate.
+        el('button', { type: 'button', class: 'linkish idea-name', onclick: () => open(id) }, dest.name),
+        el('span', { class: 'muted small' }, `${dest.region} · ${datesText(trip)}`)),
+      who ? el('p', { class: 'small idea-by' }, 'Suggested by ', who) : null,
+      note ? el('p', { class: 'small trip-note' }, note) : null,
+      summary ? el('p', { class: 'muted small vote-summary' }, summary) : null,
+      // "Suggest something else" never votes from here: it opens the trip with the suggestion form.
+      voteRow(id, state, store, ctx, uid, { onAlt: () => { openAltForm(id, state, uid); open(id); } }));
+  })));
+  if (by.length) {
+    displayNames(ctx.user, by, state?.members).then((names) => {
+      for (const [pid, node] of slots) node.textContent = names[pid]?.name || 'Someone';
+    });
+  }
 }

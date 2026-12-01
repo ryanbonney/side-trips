@@ -5,7 +5,9 @@
 //   owner-sydney  the legacy Sydney settings doc, viewer is the owner
 //   owner-boston  a set-up USD planner (home BOS, no research): the viewer is the owner flying from
 //                 JFK, a friend flies from BOS; one trip (suggested by the owner), a friend's alternative and
-//                 the viewer's own alternative to a now-hidden place. Open #trip/t-portland.
+//                 the viewer's own alternative to a now-hidden place. Open #trip/t-portland. Also a friend's
+//                 Montreal trip (owner not going), a busy week and a spring break.
+//   friend-boston the same planner, viewer is the friend (Sam, flying from BOS).
 //   sydney        the legacy Sydney doc with one Melbourne trip (research on, AUD). Open #trip/t-melb.
 // Writes are kept on window.__stubWrites for inspection.
 import { createFakeDb } from './fake-db.js';
@@ -53,12 +55,16 @@ const asDoc = ({ name, region, searchName, iata, ground, travelMins, minNights, 
 function bostonSeed() {
   const trip = { destId: 'portland-me-ab12', start: '2027-03-20', end: '2027-03-22', status: 'idea', travellers: ['u-owner', 'u-friend'], tier: 'shoestring', tags: ['city'], createdBy: 'u-owner', createdAt: '2026-11-29T10:00:00Z', note: 'Lobster rolls and cheap flights that weekend' };
   return {
-    'settings/main': { setupDone: true, plannerName: 'Weekend Escapes', ownerName: 'Maya', homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD', researchEnabled: false, start: '2027-01-01', end: '2027-06-30', periods: [], defaultTier: 'shoestring' },
+    'settings/main': { setupDone: true, plannerName: 'Weekend Escapes', ownerName: 'Maya', homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD', researchEnabled: false, start: '2027-01-01', end: '2027-06-30', periods: [
+      { name: 'Work deadline', start: '2027-02-08', end: '2027-02-12', kind: 'busy' },
+      { name: 'Spring break', start: '2027-03-13', end: '2027-03-21', kind: 'break' },
+    ], defaultTier: 'shoestring' },
     'destinations/portland-me-ab12': asDoc(place('Portland', 'Maine', 'PWM', null, 150, [45, 80])),
     'destinations/montreal-cd34': asDoc({ ...place('Montreal', 'Quebec', 'YUL', null, 300, [50, 90]), searchName: 'Montreal, Quebec, Canada' }),
     'members/u-owner': { displayName: 'Maya', homeCity: 'New York', homeAirport: 'JFK', joinedAt: '2026-11-28T10:00:00Z' },
     'members/u-friend': { displayName: 'Sam', homeCity: 'Boston', homeAirport: 'BOS', joinedAt: '2026-11-28T11:00:00Z' },
     'trips/t-portland': trip,
+    'trips/t-montreal': { destId: 'montreal-cd34', start: '2027-04-16', end: '2027-04-18', status: 'idea', travellers: ['u-friend'], tier: 'shoestring', tags: ['city'], createdBy: 'u-friend', createdAt: '2026-11-29T15:00:00Z' },
     'votes/u-friend': { 't-portland': 'alt' },
     // The viewer's own alternative points at a place the owner has since hidden.
     'destinations/salem-ef56': { ...asDoc(place('Salem', 'Massachusetts', null, 'train', 40, [70, 120])), hidden: true },
@@ -77,10 +83,11 @@ function sydneySeed() {
 
 export function makeStubs(kind) {
   const seed = kind === 'owner-sydney' ? { 'settings/main': SYDNEY_SETTINGS }
-    : kind === 'owner-boston' ? bostonSeed() : kind === 'sydney' ? sydneySeed() : {};
+    : kind === 'owner-boston' || kind === 'friend-boston' ? bostonSeed() : kind === 'sydney' ? sydneySeed() : {};
   const { db, writes } = createFakeDb(seed);
   globalThis.__stubWrites = writes;
   if (kind === 'owner-new' || kind === 'owner-sydney' || kind === 'owner-boston' || kind === 'sydney') return { db, user: user('u-owner', true, 'Owner Profile'), sample: sample() };
+  if (kind === 'friend-boston') return { db, user: user('u-friend', false, 'Friend Profile'), sample: null };
   if (kind === 'friend-new') return { db, user: user('u-friend', false, 'Friend Profile'), sample: null };
   return null;
 }

@@ -12,7 +12,7 @@ import { myId, owner, displayNames, airportOf } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
-  flightOrigins, originCity, travellerAirports,
+  flightOrigins, originCity, travellerAirports, voteSummary, tally, altsFor,
 } from './trip-logic.js';
 import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
@@ -29,7 +29,7 @@ const go = (ctx, hash) => () => ctx.navigate(hash);
 
 function tripsList(root, state, ctx) {
   root.append(el('h2', {}, 'Trips'));
-  const groups = groupTrips(state?.trips);
+  const groups = groupTrips(state?.trips, ctx.placeById);
   if (!groups.length) {
     root.append(el('p', { class: 'muted' }, state?.loading ? 'Loading trips…' : 'No trips yet. Add an idea, or find one for some dates.'),
       el('div', { class: 'row' },
@@ -40,10 +40,14 @@ function tripsList(root, state, ctx) {
   for (const g of groups) {
     root.append(el('section', { class: 'trip-group', 'aria-label': g.label },
       el('h3', {}, `${g.label} (${g.items.length})`),
-      el('ul', { class: 'plain trip-list' }, g.items.map(({ id, trip, dest }) => el('li', {},
-        el('button', { type: 'button', class: 'card trip-row', onclick: go(ctx, `#trip/${encodeURIComponent(id)}`) },
-          el('span', { class: 'trip-row-name' }, dest ? dest.name : 'Unknown place'),
-          el('span', { class: 'muted small' }, datesText(trip))))))));
+      el('ul', { class: 'plain trip-list' }, g.items.map(({ id, trip, dest }) => {
+        const summary = voteSummary(tally(state?.votes, id), altsFor(state, id).length);
+        return el('li', {},
+          el('button', { type: 'button', class: 'card trip-row', onclick: go(ctx, `#trip/${encodeURIComponent(id)}`) },
+            el('span', { class: 'trip-row-name' }, dest ? dest.name : 'Unknown place'),
+            el('span', { class: 'muted small' }, datesText(trip)),
+            summary ? el('span', { class: 'muted small vote-summary' }, summary) : null));
+      }))));
   }
 }
 

@@ -8,17 +8,24 @@ import { DEFAULT_RANGE, UNSW_2027, daysIn, isFreeByDefault, periodsOn, nightsBet
 import { freeCountByDate } from '../store.js';
 import { byId } from '../destinations.js';
 import { myId, canJoin, joinCard } from './me.js';
+import { myTripsFilter, travellersOf, statusOf } from './trip-logic.js';
 
 export const BIG_WINDOWS = ['Flexibility week + Easter', 'Term 1 break'];
-const KIND_ORDER = ['holiday', 'break', 'exams', 'study', 'orientation', 'teaching'];
+const KIND_ORDER = ['holiday', 'break', 'exams', 'busy', 'study', 'orientation', 'teaching'];
 const KIND_LABEL = {
-  teaching: 'Teaching', orientation: 'O-Week', study: 'Study period', exams: 'Exams', break: 'Break', holiday: 'Public holiday',
+  teaching: 'Teaching', orientation: 'O-Week', study: 'Study period', exams: 'Exams', busy: 'Busy', break: 'Break', holiday: 'Public holiday',
 };
+// Kinds that get a k-<kind> class. Anything else is drawn plain (class names only from this list).
+const KIND_CLASS = new Set(KIND_ORDER);
+
+/** The legend and band label for a period kind. */
+export const kindLabel = (k) => KIND_LABEL[k] || String(k);
+const kindClass = (k) => (KIND_CLASS.has(k) ? `k-${k}` : '');
 const MAX_DAYS = 400;
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 // Kept across re-renders (state updates re-render the view).
-const ui = { mode: null, couldMark: false, start: null, end: null };
+const ui = { mode: null, couldMark: false, start: null, end: null, trips: 'all' }; // trips: 'all' | 'mine'
 
 export function isDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -40,7 +47,7 @@ export function calendarSettings(settings) {
   return { start, end, periods };
 }
 
-/** The strongest period kind on a date (holiday > break > exams > study > orientation > teaching). */
+/** The strongest period kind on a date (holiday > break > exams > busy > study > orientation > teaching). */
 export function kindOn(date, periods) {
   const kinds = periodsOn(date, periods).map((p) => p.kind);
   return KIND_ORDER.find((k) => kinds.includes(k)) || null;
@@ -75,8 +82,8 @@ export function monthsBetween(start, end) {
   return out;
 }
 
-/** Bar segments for one week: [{ id, col (1-7), span, label, status }]. */
-export function barsForWeek(week, trips) {
+/** Bar segments for one week: [{ id, col (1-7), span, place, going, label: '<place> · <going>', status }]. */
+export function barsForWeek(week, trips, placeById = byId) {
   const days = week.filter(Boolean);
   if (!days.length) return [];
   const out = [];
@@ -87,7 +94,9 @@ export function barsForWeek(week, trips) {
     const to = t.end < days[days.length - 1] ? t.end : days[days.length - 1];
     const col = week.indexOf(from) + 1;
     const span = week.indexOf(to) - week.indexOf(from) + 1;
-    out.push({ id, col, span, label: byId(t.destId)?.name || 'Trip', status: t.status || 'idea' });
+    const place = placeById(t.destId)?.name || 'Trip';
+    const going = travellersOf(t).length;
+    out.push({ id, col, span, place, going, label: `${place} · ${going}`, status: statusOf(t) });
   }
   return out.sort((a, b) => a.col - b.col || b.span - a.span);
 }
@@ -176,8 +185,22 @@ export function render(root, state, store, ctx) {
   // Legend
   const kindsShown = KIND_ORDER.filter((k) => periods.some((p) => p.kind === k));
   root.append(el('ul', { class: 'legend plain', 'aria-label': 'Key' },
-    kindsShown.map((k) => el('li', {}, el('span', { class: `swatch k-${k}`, 'aria-hidden': 'true' }), KIND_LABEL[k] || k)),
+    kindsShown.map((k) => el('li', {}, el('span', { class: `swatch ${kindClass(k)}`, 'aria-hidden': 'true' }), kindLabel(k))),
     el('li', {}, el('span', { class: 'swatch trip-swatch', 'aria-hidden': 'true' }), 'Trip')));
+
+  // My trips / All trips: which dated trips are drawn as bars.
+  const datedTrips = Object.values(state?.trips || {}).some((t) => t && isDate(t.start) && isDate(t.end));
+  if (!uid) ui.trips = 'all';
+  if (uid && datedTrips) {
+    const seg = (value, label) => el('button', {
+      type: 'button', class: ui.trips === value ? 'seg on' : 'seg', 'aria-pressed': ui.trips === value ? 'true' : 'false',
+      onclick: () => { if (ui.trips !== value) { ui.trips = value; rerender(); } },
+    }, label);
+    root.append(el('div', { class: 'segmented n2 trips-toggle', role: 'group', 'aria-label': 'Which trips to show' },
+      seg('mine', 'My trips'), seg('all', 'All trips')));
+  }
+  const shownTrips = ui.trips === 'mine' ? myTripsFilter(state?.trips, uid) : state?.trips;
+  const placeById = typeof ctx.placeById === 'function' ? ctx.placeById : byId;
 
   const onDay = (d) => {
     if (ui.mode === 'mine' && canMark) {
@@ -197,7 +220,7 @@ export function render(root, state, store, ctx) {
       && p.end >= start && p.start <= end);
     const section = el('section', { class: 'month', 'aria-label': month.label },
       el('h3', {}, month.label),
-      inMonth.length ? el('ul', { class: 'bands plain' }, inMonth.map((p) => el('li', { class: `band k-${p.kind}` },
+      inMonth.length ? el('ul', { class: 'bands plain' }, inMonth.map((p) => el('li', { class: `band ${kindClass(p.kind)}` },
         el('span', {}, `${p.name} · ${rangeText(p.start, p.end)}`),
         BIG_WINDOWS.includes(p.name) ? el('span', { class: 'big-label' }, 'Big trip window') : null))) : null,
       el('div', { class: 'dow', 'aria-hidden': 'true' }, DOW.map((d) => el('span', {}, d))));
@@ -210,7 +233,7 @@ export function render(root, state, store, ctx) {
         const names = periodsOn(d, periods).map((p) => p.name);
         const isBig = periodsOn(d, periods).some((p) => BIG_WINDOWS.includes(p.name));
         const n = free[d] ?? 0;
-        const cls = ['day', kind ? `k-${kind}` : '', isBig ? 'big' : '',
+        const cls = ['day', kind ? kindClass(kind) : '', isBig ? 'big' : '',
           selA && d >= selA && d <= selB ? 'sel' : '',
           canMark ? (amFree(d) ? 'me-free' : 'me-busy') : ''].filter(Boolean).join(' ');
         const label = [shortDate(d), ...names,
@@ -224,11 +247,11 @@ export function render(root, state, store, ctx) {
         el('span', { class: 'num' }, day),
         memberIds.length ? el('span', { class: n ? 'count' : 'count zero' }, String(n)) : null);
       }));
-      const bars = barsForWeek(week, state?.trips);
+      const bars = barsForWeek(week, shownTrips, placeById);
       section.append(el('div', { class: 'week' }, days,
         bars.length ? el('div', { class: 'bars' }, bars.map((b) => el('button', {
           type: 'button', class: `bar c${b.col} s${b.span} st-${b.status}`,
-          'aria-label': `${b.label} trip`, onclick: () => ctx.navigate(`#trip/${encodeURIComponent(b.id)}`),
+          'aria-label': `${b.place} trip, ${b.going} going`, onclick: () => ctx.navigate(`#trip/${encodeURIComponent(b.id)}`),
         }, b.label))) : null));
     }
     root.append(section);

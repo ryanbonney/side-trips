@@ -87,6 +87,52 @@ const checkDestId = (id) => {
   if (typeof id !== 'string' || !id || id.length > 80) throw new TypeError('destId must be 1-80 characters');
 };
 
+// Breaks and time off: each { name 1-60, start, end (on or after start), kind }. Returns clean copies.
+function checkPeriods(list) {
+  if (!Array.isArray(list)) throw new TypeError('periods must be a list');
+  return list.map((p, i) => {
+    if (!isObj(p)) throw new TypeError(`period ${i + 1} must be an object`);
+    const name = typeof p.name === 'string' ? p.name.trim() : '';
+    if (!name || name.length > 60) throw new TypeError(`period ${i + 1}: name must be 1-60 characters`);
+    if (!isDate(p.start) || !isDate(p.end)) throw new TypeError(`period ${i + 1}: dates must be YYYY-MM-DD`);
+    if (p.end < p.start) throw new TypeError(`period ${i + 1}: end before start`);
+    if (!PERIOD_KINDS.includes(p.kind)) throw new TypeError(`period ${i + 1}: bad kind`);
+    return { name, start: p.start, end: p.end, kind: p.kind };
+  });
+}
+
+function checkSpan(start, end) {
+  if (nightsBetween(start, end) > SETUP_MAX_DAYS) throw new TypeError(`dates can cover at most ${SETUP_MAX_DAYS} days`);
+}
+
+// The planner fields an owner may change after setup, checked and normalised. Only keys present are touched.
+function cleanSettingsPatch(patch) {
+  const out = { ...patch };
+  const text = (k, min, max) => {
+    if (!(k in patch)) return;
+    if (typeof patch[k] !== 'string') throw new TypeError(`${k} must be text`);
+    const t = patch[k].trim();
+    if (t.length < min || t.length > max) throw new TypeError(`${k} must be ${min}-${max} characters`);
+    out[k] = t;
+  };
+  text('plannerName', 1, 40);
+  text('ownerName', 0, 40);
+  text('homeCity', 1, 80);
+  if ('homeAirport' in patch && patch.homeAirport !== null) {
+    const a = normaliseAirport(patch.homeAirport);
+    if (!a) throw new TypeError('homeAirport must be a 3-letter airport code or null');
+    out.homeAirport = a;
+  }
+  if ('currency' in patch) {
+    const c = typeof patch.currency === 'string' ? patch.currency.trim().toUpperCase() : '';
+    if (!/^[A-Z]{3}$/.test(c)) throw new TypeError('currency must be 3 letters');
+    out.currency = c;
+  }
+  for (const k of ['setupDone', 'researchEnabled']) if (k in patch && typeof patch[k] !== 'boolean') throw new TypeError(`${k} must be true or false`);
+  if ('periods' in patch) out.periods = checkPeriods(patch.periods);
+  return out;
+}
+
 function emptyState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
@@ -488,11 +534,13 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (!isObj(patch)) throw new TypeError('patch must be an object');
     const bad = Object.keys(patch).filter((k) => !SETTINGS_KEYS.includes(k));
     if (bad.length) throw new TypeError(`not a setting: ${bad.join(', ')}`);
+    patch = cleanSettingsPatch(patch);
     return serial(`settings/${SETTINGS_ID}`, async () => {
       const base = await readDoc('settings', SETTINGS_ID);
       if (!base) throw new Error('settings-missing');
       const merged = { ...DEFAULT_SETTINGS, ...base, ...patch };
       checkRange(merged.start, merged.end, { allowNull: false });
+      if ('start' in patch || 'end' in patch) checkSpan(merged.start, merged.end);
       if (!TIERS.includes(merged.defaultTier)) throw new TypeError(`bad tier: ${merged.defaultTier}`);
       if (!Array.isArray(merged.periods)) throw new TypeError('periods must be a list');
       if (typeof merged.home !== 'string') throw new TypeError('home must be a string');
@@ -530,22 +578,11 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       const { start, end } = fields;
       if (!isDate(start) || !isDate(end)) throw new TypeError('start and end must both be YYYY-MM-DD dates');
       if (end < start) throw new TypeError('end must be on or after start');
-      if (nightsBetween(start, end) > SETUP_MAX_DAYS) throw new TypeError(`dates can cover at most ${SETUP_MAX_DAYS} days`);
+      checkSpan(start, end);
       setup.start = start;
       setup.end = end;
     }
-    if ('periods' in fields) {
-      if (!Array.isArray(fields.periods)) throw new TypeError('periods must be a list');
-      setup.periods = fields.periods.map((p, i) => {
-        if (!isObj(p)) throw new TypeError(`period ${i + 1} must be an object`);
-        const name = typeof p.name === 'string' ? p.name.trim() : '';
-        if (!name || name.length > 60) throw new TypeError(`period ${i + 1}: name must be 1-60 characters`);
-        if (!isDate(p.start) || !isDate(p.end)) throw new TypeError(`period ${i + 1}: dates must be YYYY-MM-DD`);
-        if (p.end < p.start) throw new TypeError(`period ${i + 1}: end before start`);
-        if (!PERIOD_KINDS.includes(p.kind)) throw new TypeError(`period ${i + 1}: bad kind`);
-        return { name, start: p.start, end: p.end, kind: p.kind };
-      });
-    }
+    if ('periods' in fields) setup.periods = checkPeriods(fields.periods);
     return serial(`settings/${SETTINGS_ID}`, async () => {
       const base = await readDoc('settings', SETTINGS_ID);
       const ref = db.doc(`settings/${SETTINGS_ID}`);

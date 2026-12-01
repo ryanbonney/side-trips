@@ -615,3 +615,31 @@ test('completeSetup rejects bad dates or periods before writing', async () => {
     await store.completeSetup({ ...base, periods: [{ ...p, kind }] });
   }
 });
+
+test('updateSettings checks breaks, dates and planner fields before writing', async () => {
+  const { ctl, store } = setup('u1');
+  ctl.remoteSet('settings/main', { ...DEFAULT_SETTINGS, periods: [], setupDone: true, plannerName: 'P', homeCity: 'Boston', homeAirport: 'BOS', currency: 'AUD' });
+  const w = await watching(store);
+  const before = ctl.writes.length;
+  await assert.rejects(store.updateSettings({ periods: [{ name: '', start: '2027-02-01', end: '2027-02-02', kind: 'break' }] }), TypeError);
+  await assert.rejects(store.updateSettings({ periods: [{ name: 'X', start: '2027-02-03', end: '2027-02-02', kind: 'break' }] }), TypeError);
+  await assert.rejects(store.updateSettings({ periods: [{ name: 'X', start: '2027-02-01', end: '2027-02-02', kind: 'party' }] }), TypeError);
+  await assert.rejects(store.updateSettings({ start: '2026-01-01', end: '2027-06-30' }), TypeError, 'more than 400 days');
+  await assert.rejects(store.updateSettings({ homeAirport: 'BOSTON' }), TypeError);
+  await assert.rejects(store.updateSettings({ currency: 'dollars' }), TypeError);
+  await assert.rejects(store.updateSettings({ plannerName: '   ' }), TypeError);
+  await assert.rejects(store.updateSettings({ homeCity: 'x'.repeat(81) }), TypeError);
+  assert.equal(ctl.writes.length, before);
+  await store.updateSettings({
+    start: '2027-01-05', periods: [{ name: ' Spring break ', start: '2027-03-13', end: '2027-03-21', kind: 'busy', extra: 1 }],
+    homeAirport: ' jfk ', currency: 'usd', plannerName: ' Trips ',
+  });
+  const last = ctl.writes.at(-1).data;
+  assert.deepEqual(last.periods, [{ name: 'Spring break', start: '2027-03-13', end: '2027-03-21', kind: 'busy' }]);
+  assert.equal(last.homeAirport, 'JFK');
+  assert.equal(last.currency, 'USD');
+  assert.equal(last.plannerName, 'Trips');
+  await store.updateSettings({ homeAirport: null });
+  assert.equal(w.get().settings.homeAirport, null);
+  w.unsub();
+});

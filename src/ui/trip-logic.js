@@ -90,26 +90,47 @@ export function votesByDest(trips, votes) {
 
 const created = (t) => (typeof t?.createdAt === 'string' ? t.createdAt : '');
 
-/** Idea trips as [{ id, trip, dest, votes }], most net votes first, then most "I'm down", then newest. */
-export function sortIdeas(trips, votes) {
+/**
+ * Idea trips as [{ id, trip, dest, votes }], most net votes first, then most "I'm down", then newest.
+ * placeById resolves destinations (pass ctx.placeById); it defaults to the built-in Sydney list.
+ */
+export function sortIdeas(trips, votes, placeById = byId) {
   return Object.entries(trips || {})
-    .filter(([, t]) => t && statusOf(t) === 'idea' && byId(t.destId))
-    .map(([id, trip]) => ({ id, trip, dest: byId(trip.destId), votes: tally(votes, id) }))
+    .filter(([, t]) => t && statusOf(t) === 'idea' && placeById(t.destId))
+    .map(([id, trip]) => ({ id, trip, dest: placeById(trip.destId), votes: tally(votes, id) }))
     .sort((a, b) => b.votes.net - a.votes.net || b.votes.up - a.votes.up || created(b.trip).localeCompare(created(a.trip)));
 }
 
 /** Trips grouped by status, in status order: [{ status, label, items: [{ id, trip, dest }] }]. Empty groups dropped. */
-export function groupTrips(trips) {
+export function groupTrips(trips, placeById = byId) {
   const groups = STATUSES.map((status) => ({ status, label: STATUS_LABEL[status], items: [] }));
   for (const [id, trip] of Object.entries(trips || {})) {
     if (!trip || typeof trip !== 'object') continue;
-    groups[STATUSES.indexOf(statusOf(trip))].items.push({ id, trip, dest: byId(trip.destId) || null });
+    groups[STATUSES.indexOf(statusOf(trip))].items.push({ id, trip, dest: placeById(trip.destId) || null });
   }
   for (const g of groups) {
     g.items.sort((a, b) => (hasDates(a.trip) ? a.trip.start : '9999').localeCompare(hasDates(b.trip) ? b.trip.start : '9999')
       || created(b.trip).localeCompare(created(a.trip)));
   }
   return groups.filter((g) => g.items.length);
+}
+
+/** The calendar's "My trips": trips I'm going on or suggested. {} without an id. */
+export function myTripsFilter(trips, uid) {
+  if (!uid) return {};
+  return Object.fromEntries(Object.entries(trips || {})
+    .filter(([, t]) => t && typeof t === 'object' && (travellersOf(t).includes(uid) || t.createdBy === uid)));
+}
+
+/** Destination ids used by any trip or any alternative. Such places are hidden, never deleted. */
+export function placesInUse(trips, alts) {
+  const out = new Set();
+  for (const t of Object.values(trips || {})) if (t && typeof t.destId === 'string') out.add(t.destId);
+  for (const doc of Object.values(alts || {})) {
+    if (!isObj(doc)) continue;
+    for (const a of Object.values(doc)) if (isObj(a) && typeof a.destId === 'string') out.add(a.destId);
+  }
+  return out;
 }
 
 const pad = (n) => String(n).padStart(2, '0');

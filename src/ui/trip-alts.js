@@ -19,6 +19,12 @@ const placeExists = (ctx) => (id) => altPlaceUsable({ destId: id }, ctx.places);
 /** Opens (or closes) my alternative form for this trip, prefilled from my saved alternative. */
 export function toggleAltForm(tripId, state, uid) {
   if (form.open && form.tripId === tripId) { form.open = false; return; }
+  openAltForm(tripId, state, uid);
+}
+
+/** Opens my alternative form for this trip (Ideas → the trip page), prefilled from my saved alternative. */
+export function openAltForm(tripId, state, uid) {
+  if (form.open && form.tripId === tripId) return;
   const mine = uid ? state?.alts?.[uid]?.[tripId] : null;
   Object.assign(form, {
     tripId, open: true, busy: false,

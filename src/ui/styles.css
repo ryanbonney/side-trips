@@ -187,7 +187,7 @@ input, select, textarea {
 .k-teaching { background: var(--surface); }
 .k-orientation { background: var(--bg); }
 .k-study { background: var(--warn-bg); }
-.k-exams { background: var(--error-bg); }
+.k-exams, .k-busy { background: var(--error-bg); }
 .k-break { background: var(--accent-soft); }
 .k-holiday { background: var(--gold-soft); }
 
@@ -379,3 +379,17 @@ label.place-pick { justify-content: flex-start; }
 .finish-card button.finish { width: 100%; min-height: 48px; }
 .setup-problems .inline-error + .inline-error { margin-top: 4px; }
 .not-set-up p { font-size: var(--step-1); }
+
+/* Ideas, Trips list, Calendar toggle, Group (my details, planner settings, places) */
+.add-idea textarea { width: 100%; min-width: 0; resize: vertical; }
+.idea-by, .vote-summary { margin: 0; }
+.trips-toggle { max-width: 320px; }
+.my-details, .planner-settings, .places-manager { display: grid; gap: 12px; min-width: 0; }
+.my-details input, .planner-settings input, .planner-settings select, .places-manager input, .places-manager select { width: 100%; min-width: 0; }
+.planner-settings input[type="checkbox"], .places-manager input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+.planner-settings h4 { margin: 4px 0 0; font: 600 var(--step-0)/1.3 var(--font-display); }
+.place-row { display: grid; gap: 6px; min-width: 0; }
+.place-row .badge { justify-self: start; }
+.hidden-place .place-text { opacity: 0.7; }
+.place-actions { gap: 8px; }
+.suggestions { display: grid; gap: 8px; min-width: 0; }
