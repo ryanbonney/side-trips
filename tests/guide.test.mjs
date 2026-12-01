@@ -195,3 +195,28 @@ test('validate.mjs: 0 on the fixture, 1 when eat has one item', async () => {
   assert.equal(r.status, 0);
   assert.ok(!existsSync(tmpOut));
 });
+
+test('Option.from accepts an IATA code and rejects anything else', () => {
+  let g = researched(); g.gettingThere[0].from = 'BOS';
+  assert.equal(validateGuide(g).ok, true);
+  g = researched(); g.gettingThere[0].from = 'Boston';
+  const r = validateGuide(g);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some(e => e.includes('gettingThere[0].from')));
+  g = researched(); g.gettingThere[0].from = 'bos';
+  assert.equal(validateGuide(g).ok, false);
+});
+
+test('schema text names the planner currency, not AUD, and documents from', () => {
+  assert.ok(GUIDE_SCHEMA_TEXT.includes("Money is in the planner's currency (named in the request)"));
+  assert.ok(!GUIDE_SCHEMA_TEXT.includes('Money is AUD'));
+  assert.ok(GUIDE_SCHEMA_TEXT.includes('"from"?'));
+});
+
+test('buildDraftPrompt names home city, currency and every airport', () => {
+  const p = buildDraftPrompt(trip, byId('melbourne'), { homeCity: 'Boston', currency: 'USD', airports: ['BOS', 'JFK'] });
+  for (const s of ['Boston-based', 'USD', 'BOS', 'JFK']) assert.ok(p.includes(s), s);
+  assert.ok(!p.includes('Sydney-based'));
+  const d = buildDraftPrompt(trip, byId('melbourne'));
+  assert.ok(d.includes('Sydney-based') && d.includes('AUD'));
+});

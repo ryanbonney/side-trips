@@ -14,11 +14,12 @@ You research one trip for a group of Sydney-based students and return a trip gui
 - GetYourGuide top-rated activities for the destination.
 - Prefer the last ~2 years, and points that several independent people agree on, over a single post.
 - Skip sponsored or affiliate-driven content.
-- Give prices only as ranges people actually mention, in AUD.
+- Give prices only as ranges people actually mention, in the planner currency named in the brief you receive.
 - List every source you rely on in "sources" (title, url, date if known), and on each Rec set "sourceIdx" to the sources that back it.
 
 ## Guide format
 Set forDates, travellers and tier exactly as given in the trip details, and kind to "researched".
+The brief you receive lists each traveller's airport and the planner currency. Cover each airport: gettingThere options should carry `from` (the 3-letter airport code the price is for), with at least one option per listed airport where you can find one.
 
 GUIDE SCHEMA (return one JSON object, nothing else)
 {
@@ -38,10 +39,10 @@ GUIDE SCHEMA (return one JSON object, nothing else)
   "tips": array of strings,
   "sources": array of {"title": string, "url": string, "date"?: string}
 }
-Option = {"mode": string, "time": string, "priceRange": [low, high], "tradeoff": string}
+Option = {"mode": string, "time": string, "priceRange": [low, high], "tradeoff": string, "from"?: 3-letter uppercase airport code of the traveller this option is priced for}
 Rec = {"name": string, "why": string, "tradeoff": string, "price": string, "day"?: number, "sourceIdx"?: array of numbers}
 Bands = {"transport": [lo, hi], "stayNight": [lo, hi], "food": [lo, hi], "activities": [lo, hi], "nightlife": [lo, hi]}
-Money is AUD. transport is per person return; stayNight is per bed (shoestring), per whole apartment (mid) or per room (comfort); food, activities and nightlife are per person per day.
+Money is in the planner's currency (named in the request). transport is per person return; stayNight is per bed (shoestring), per whole apartment (mid) or per room (comfort); food, activities and nightlife are per person per day.
 
 RULES
 - Suggest, never decide: give at least 2 options in each of gettingThere, stays, seeDo, eat and nightlife.

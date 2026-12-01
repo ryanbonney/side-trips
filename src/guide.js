@@ -25,10 +25,10 @@ export const GUIDE_SCHEMA_TEXT = `GUIDE SCHEMA (return one JSON object, nothing 
   "tips": array of strings,
   "sources": array of {"title": string, "url": string, "date"?: string}
 }
-Option = {"mode": string, "time": string, "priceRange": [low, high], "tradeoff": string}
+Option = {"mode": string, "time": string, "priceRange": [low, high], "tradeoff": string, "from"?: 3-letter uppercase airport code of the traveller this option is priced for}
 Rec = {"name": string, "why": string, "tradeoff": string, "price": string, "day"?: number, "sourceIdx"?: array of numbers}
 Bands = {"transport": [lo, hi], "stayNight": [lo, hi], "food": [lo, hi], "activities": [lo, hi], "nightlife": [lo, hi]}
-Money is AUD. transport is per person return; stayNight is per bed (shoestring), per whole apartment (mid) or per room (comfort); food, activities and nightlife are per person per day.
+Money is in the planner's currency (named in the request). transport is per person return; stayNight is per bed (shoestring), per whole apartment (mid) or per room (comfort); food, activities and nightlife are per person per day.
 
 RULES
 - Suggest, never decide: give at least 2 options in each of gettingThere, stays, seeDo, eat and nightlife.
@@ -88,6 +88,7 @@ export function validateGuide(g) {
     str(o.time, `${p}.time`, LIMITS.short);
     range(o.priceRange, `${p}.priceRange`);
     str(o.tradeoff, `${p}.tradeoff`, LIMITS.tradeoff);
+    if (o.from !== undefined && !(typeof o.from === 'string' && /^[A-Z]{3}$/.test(o.from))) errors.push(`${p}.from must be a 3-letter uppercase airport code`);
   });
   arr(g.stayAreas, 'stayAreas').forEach((a, i) => {
     const p = `stayAreas[${i}]`;
@@ -171,16 +172,17 @@ export function guideStatus(trip, researched, request) {
   return { show: 'none', banner: failed };
 }
 
-export function buildDraftPrompt(trip, dest) {
+export function buildDraftPrompt(trip, dest, { homeCity = 'Sydney', currency = 'AUD', airports = [] } = {}) {
   if (!trip.start || !trip.end) throw new RangeError('trip needs dates');
   const nights = nightsBetween(trip.start, trip.end);
   const dates = `${trip.start} to ${trip.end} (${nights} nights, so days must have ${nights + 1} entries)`;
   return `You are drafting a trip guide from your own knowledge, with no web access. Mark it kind "draft" with empty sources.
-Group: a Sydney-based student and friends. Suggest, never decide: offer at least 2 options in every category.
+Group: a ${homeCity}-based group of friends. Suggest, never decide: offer at least 2 options in every category.
 Destination: ${dest.name} (search name: ${dest.searchName})
 Dates: ${dates}
 Travellers: ${trip.travellers.length}
-Budget tier: ${trip.tier}
+Planner currency: ${currency} (all money in this currency)
+${airports.length ? `Traveller airports: ${airports.join(', ')}. Give gettingThere options that cover each of these airports, setting "from" on each option to the airport it is priced for.\n` : ''}Budget tier: ${trip.tier}
 Vibe tags: ${(trip.tags || []).join(', ') || 'none'}
 Set forDates to ${trip.start} and ${trip.end}, travellers to ${trip.travellers.length} and tier to ${trip.tier}.
 

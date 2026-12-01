@@ -148,3 +148,19 @@ test('TIERS and STATUSES have one definition shared by store, guide and the view
   assert.equal(STATUSES, store.STATUSES);
   assert.deepEqual(STATUSES, ['idea', 'planned', 'booked', 'done']);
 });
+
+test('budgetSummary for a traveller flying from elsewhere', () => {
+  const mel = byId('melbourne');
+  const base = { dest: mel, tier: 'mid', nights: 2, travellers: 4 };
+  const same = budgetSummary({ ...base, viewerAirport: 'SYD', homeAirport: 'SYD' });
+  assert.deepEqual(same, budgetSummary(base));
+  const none = budgetSummary({ ...base, viewerAirport: 'BOS', homeAirport: 'SYD' });
+  assert.equal(none.rows[0].text, 'From BOS: see flight links');
+  assert.ok(none.total.endsWith(' excl. getting there'));
+  const guide = { gettingThere: [{ from: 'BOS', priceRange: [300, 500] }, { from: 'SYD', priceRange: [50, 90] }] };
+  const withG = budgetSummary({ ...base, viewerAirport: 'BOS', homeAirport: 'SYD', guide });
+  assert.equal(withG.rows[0].text, '$300–500');
+  assert.ok(!withG.total.includes('excl.'));
+  const other = budgetSummary({ ...base, viewerAirport: 'LAX', homeAirport: 'SYD', guide });
+  assert.equal(other.rows[0].text, 'From LAX: see flight links');
+});

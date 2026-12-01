@@ -201,19 +201,35 @@ export function guideHeader(guide) {
  * The budget box: per-person ranges for one trip. Bands: researched beats draft beats the
  * destination's estimate (pickBands). 0 nights shows "No stay (day trip)" rather than "about $0".
  */
-export function budgetSummary({ dest, tier, nights, travellers, draft = null, researched = null }) {
+export function budgetSummary({ dest, tier, nights, travellers, draft = null, researched = null, currency = 'AUD', viewerAirport = null, homeAirport = null, guide = null }) {
   const t = TIERS.includes(tier) ? tier : 'shoestring';
   const n = Number.isInteger(nights) && nights >= 0 ? nights : dest.minNights;
   const people = Number.isInteger(travellers) && travellers >= 1 ? travellers : 1;
-  const bands = pickBands(dest, draft, researched)[t];
-  const b = computeBudget({ bands, tier: t, nights: n, travellers: people });
+  let bands = pickBands(dest, draft, researched)[t];
   const source = researched && bands === researched.bands?.[t] ? 'researched guide'
     : draft && bands === draft.bands?.[t] ? 'draft guide' : 'built-in estimate';
+  // A traveller flying from elsewhere: use guide options priced for their airport, else leave getting there out.
+  const away = !!(viewerAirport && homeAirport && viewerAirport !== homeAirport);
+  let noTransport = false;
+  if (away) {
+    const mine = (Array.isArray(guide?.gettingThere) ? guide.gettingThere : [])
+      .filter((o) => o && o.from === viewerAirport && Array.isArray(o.priceRange) && o.priceRange.length === 2 && o.priceRange.every(Number.isFinite));
+    if (mine.length) {
+      bands = { ...bands, transport: [Math.min(...mine.map((o) => o.priceRange[0])), Math.max(...mine.map((o) => o.priceRange[1]))] };
+    } else noTransport = true;
+  }
+  const b = computeBudget({ bands, tier: t, nights: n, travellers: people });
+  if (noTransport) {
+    b.total = [b.total[0] - b.lines.transport[0], b.total[1] - b.lines.transport[1]];
+  }
+  const fmt = (r) => formatRange(r, currency);
   return {
     rows: BUDGET_LINES.map(([key, label]) => ({
-      key, label, text: key === 'stay' && n === 0 ? 'No stay (day trip)' : formatRange(b.lines[key]),
+      key, label,
+      text: key === 'stay' && n === 0 ? 'No stay (day trip)'
+        : key === 'transport' && noTransport ? `From ${viewerAirport}: see flight links` : fmt(b.lines[key]),
     })),
-    total: formatRange(b.total),
+    total: fmt(b.total) + (noTransport ? ' excl. getting there' : ''),
     stayModel: n === 0 ? null : b.stayModel,
     nights: n,
     travellers: people,
