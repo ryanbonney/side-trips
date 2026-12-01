@@ -58,3 +58,41 @@ test('mapsLink encodes the query', () => {
   const tricky = new URL(mapsLink('A&B #1', melb));
   assert.equal(tricky.searchParams.get('query'), 'A&B #1, Melbourne, Australia');
 });
+
+const BOS = { airport: 'BOS', city: 'Boston' };
+const SYD = { airport: 'SYD', city: 'Sydney' };
+
+test('Sydney origin explicit equals default output', () => {
+  const dflt = buildLinks(args(melb));
+  const explicit = buildLinks({ ...args(melb), origin: SYD, sydney: true });
+  assert.deepEqual(explicit, dflt);
+});
+
+test('Boston origin to Melbourne', () => {
+  const links = buildLinks({ ...args(melb), origin: BOS, sydney: false });
+  assert.equal(u(links, 'Google Flights').searchParams.get('q'), 'Flights from BOS to MEL on 2027-03-20 through 2027-03-29');
+  assert.equal(find(links, 'Skyscanner').url, 'https://www.skyscanner.net/transport/flights/bos/mel/270320/270329/?adultsv2=4');
+  assert.equal(u(links, 'Airbnb').host, 'www.airbnb.com');
+  assert.equal(links.some((l) => l.site === 'Transport NSW'), false);
+  assert.equal(find(links, 'Rome2Rio').url, 'https://www.rome2rio.com/map/Boston/Melbourne');
+});
+
+test('no Transport NSW for non-Sydney even on train destinations', () => {
+  const links = buildLinks({ ...args(byId('blue-mountains')), origin: BOS, sydney: false });
+  assert.equal(links.some((l) => l.site === 'Transport NSW'), false);
+});
+
+test('origin airport equal to destination: no flight links', () => {
+  const links = buildLinks({ ...args(melb), origin: { airport: 'MEL', city: 'Melbourne' }, sydney: false });
+  assert.equal(links.some((l) => l.category === 'flights'), false);
+  assert.ok(find(links, 'Airbnb'));
+});
+
+test('null airport skips flights; empty city skips Rome2Rio; city is encoded', () => {
+  const none = buildLinks({ ...args(melb), origin: { airport: null, city: 'Bos/ton?x' }, sydney: false });
+  assert.equal(none.some((l) => l.category === 'flights'), false);
+  assert.equal(find(none, 'Rome2Rio').url, 'https://www.rome2rio.com/map/Bos%2Fton%3Fx/Melbourne');
+  const nocity = buildLinks({ ...args(melb), origin: { airport: 'BOS', city: '' }, sydney: false });
+  assert.equal(find(nocity, 'Rome2Rio'), undefined);
+  assert.ok(find(nocity, 'Skyscanner'));
+});

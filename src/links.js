@@ -10,22 +10,24 @@ function make(origin, path, params) {
   return url.toString();
 }
 
-export function buildLinks({ dest, start, end, travellers }) {
+export function buildLinks({ dest, start, end, travellers, origin = { airport: 'SYD', city: 'Sydney' }, sydney = true }) {
   const links = [];
   const add = (site, category, url) => links.push({ site, category, url });
   const city = place(dest);
+  const from = origin && origin.airport ? String(origin.airport).toUpperCase() : null;
+  const fromCity = origin && origin.city ? String(origin.city).trim() : '';
 
-  if (dest.iata) {
+  if (dest.iata && from && from !== dest.iata.toUpperCase()) {
     const to = dest.iata;
     add('Google Flights', 'flights', make('https://www.google.com', '/travel/flights', {
-      q: `Flights from SYD to ${to} on ${start} through ${end}`,
+      q: `Flights from ${from} to ${to} on ${start} through ${end}`,
     }));
-    const sky = new URL(`/transport/flights/syd/${encodeURIComponent(to.toLowerCase())}/${yymmdd(start)}/${yymmdd(end)}/`, 'https://www.skyscanner.com.au');
+    const sky = new URL(`/transport/flights/${encodeURIComponent(from.toLowerCase())}/${encodeURIComponent(to.toLowerCase())}/${yymmdd(start)}/${yymmdd(end)}/`, sydney ? 'https://www.skyscanner.com.au' : 'https://www.skyscanner.net');
     sky.searchParams.set('adultsv2', String(travellers));
     add('Skyscanner', 'flights', sky.toString());
   }
 
-  add('Airbnb', 'stays', make('https://www.airbnb.com.au', `/s/${encodeURIComponent(dest.searchName.replace(/,\s*/g, '--'))}/homes`, {
+  add('Airbnb', 'stays', make(sydney ? 'https://www.airbnb.com.au' : 'https://www.airbnb.com', `/s/${encodeURIComponent(dest.searchName.replace(/,\s*/g, '--'))}/homes`, {
     checkin: start, checkout: end, adults: travellers,
   }));
   add('VRBO', 'stays', make('https://www.vrbo.com', '/search', {
@@ -40,11 +42,11 @@ export function buildLinks({ dest, start, end, travellers }) {
 
   add('GetYourGuide', 'activities', make('https://www.getyourguide.com', '/s/', { q: city }));
 
-  if (dest.ground === 'train' || dest.ground === 'bus') {
+  if (sydney && (dest.ground === 'train' || dest.ground === 'bus')) {
     add('Transport NSW', 'ground', 'https://transportnsw.info/trip');
   }
-  if (dest.iata || dest.ground) {
-    add('Rome2Rio', 'ground', new URL(`/map/Sydney/${encodeURIComponent(city)}`, 'https://www.rome2rio.com').toString());
+  if ((dest.iata || dest.ground) && fromCity) {
+    add('Rome2Rio', 'ground', new URL(`/map/${encodeURIComponent(fromCity)}/${encodeURIComponent(city)}`, 'https://www.rome2rio.com').toString());
   }
   return links;
 }
