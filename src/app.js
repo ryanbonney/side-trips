@@ -14,7 +14,7 @@ import * as find from './ui/find.js';
 import * as trip from './ui/trip.js';
 import * as group from './ui/group.js';
 import * as setup from './ui/setup.js';
-import { plannerConfig, gateFor, subtitleFor } from './config.js';
+import { plannerConfig, gateFor, subtitleFor, capsGate, NO_DB_MESSAGE } from './config.js';
 import { placesFor, placeLookup } from './places.js';
 import { owner } from './ui/me.js';
 
@@ -107,17 +107,16 @@ export function boot() {
     }
   }
 
-  // What the settings say. Without a db (no viewer) the code defaults apply, as before.
+  // What the settings say. Without a db nothing past the no-db card is shown.
   function currentConfig() {
-    if (!dbPresent) return plannerConfig(state?.settings);
     return plannerConfig(state?.settingsStatus === 'found' ? state.settings : undefined);
   }
 
-  // 'loading' | 'checking' | 'error' | 'app' | 'setup' | 'not-set-up'. Setup is never chosen until the
+  // 'loading' | 'no-db' | 'checking' | 'error' | 'app' | 'setup' | 'not-set-up'. Setup is never chosen until the
   // settings collection has confirmed there is no finished setup and loading is over.
   function decideGate(config) {
-    if (!capsKnown || !state) return 'loading';
-    if (!dbPresent) return 'app';
+    const early = capsGate(capsKnown, !!state, dbPresent);
+    if (early) return early;
     if (setup.holding()) return 'setup';
     const st = state.settingsStatus;
     if (st === 'unknown') return state.couldntLoad ? 'error' : 'loading';
@@ -129,7 +128,7 @@ export function boot() {
   }
 
   function renderHeader(config, gate) {
-    const name = gate === 'loading' || gate === 'error' ? 'Side Trips' : config.plannerName;
+    const name = gate === 'loading' || gate === 'error' || gate === 'no-db' ? 'Side Trips' : config.plannerName;
     if (brand) brand.textContent = name;
     if (brandSub) {
       const sub = gate === 'app' ? subtitleFor(config, state?.settings?.start, state?.settings?.end) : '';
@@ -158,7 +157,7 @@ export function boot() {
     }
     const gate = decideGate(config);
     renderHeader(config, gate);
-    renderBanners();
+    if (gate === 'no-db') clear(banners); else renderBanners();
     tabbar.hidden = gate !== 'app';
     if (gate !== 'app') {
       if (gate === 'setup') {
@@ -170,6 +169,8 @@ export function boot() {
         const ownerName = typeof state?.settings?.ownerName === 'string' ? state.settings.ownerName.trim() : '';
         showOnly(gate, el('div', { class: 'card not-set-up' },
           el('p', {}, `This planner isn't set up yet. Ask ${ownerName || 'the owner'} to finish setup.`)));
+      } else if (gate === 'no-db') {
+        showOnly(gate, el('div', { class: 'card not-set-up' }, el('p', {}, NO_DB_MESSAGE)));
       } else if (gate === 'checking') {
         showOnly(gate, el('p', { class: 'muted' }, 'Checking this planner…'));
       } else if (gate === 'error') {

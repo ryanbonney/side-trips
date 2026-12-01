@@ -42,6 +42,15 @@ export function plannerConfig(doc) {
   return cfg;
 }
 
+export const NO_DB_MESSAGE = "This copy is missing its database, so it can't be set up. Ask Claude to republish side-trips.html with the capabilities in HANDOFF.md.";
+
+/** Before settings matter: 'loading' until capabilities and state are known, 'no-db' when the page has no database, else null. */
+export function capsGate(capsKnown, hasState, dbPresent) {
+  if (!capsKnown || !hasState) return 'loading';
+  if (!dbPresent) return 'no-db';
+  return null;
+}
+
 /** Which screen to show: 'app' once set up; else 'setup' for the owner, 'not-set-up' for anyone else or while unknown. */
 export function gateFor(config, isOwner) {
   if (config?.setup === 'done') return 'app';

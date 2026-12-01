@@ -70,3 +70,13 @@ test('built-in Sydney places follow the builtInPlaces flag, not the airport', ()
   assert.equal(plannerConfig({ home: 'SYD' }).isSydney, true);
   assert.equal(plannerConfig({ home: 'SYD', builtInPlaces: 'yes', setupDone: true }).isSydney, false);
 });
+
+import { capsGate, NO_DB_MESSAGE } from '../src/config.js';
+
+test('capsGate: loading until caps and state are known; no-db card when the db capability is missing', () => {
+  assert.equal(capsGate(false, true, true), 'loading');
+  assert.equal(capsGate(true, false, false), 'loading');
+  assert.equal(capsGate(true, true, false), 'no-db');
+  assert.equal(capsGate(true, true, true), null);
+  assert.equal(NO_DB_MESSAGE, "This copy is missing its database, so it can't be set up. Ask Claude to republish side-trips.html with the capabilities in HANDOFF.md.");
+});
