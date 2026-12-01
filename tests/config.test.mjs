@@ -24,3 +24,12 @@ test('set-up non-Sydney planner', () => {
 });
 
 test('CURRENCIES', () => assert.deepEqual([...CURRENCIES], ['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'CAD']));
+
+test('needed result is neutral, not Sydney', () => {
+  for (const c of [plannerConfig(undefined), plannerConfig({ home: 'BOS' })]) {
+    assert.deepEqual(c, {
+      setup: 'needed', plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null,
+      currency: 'AUD', researchEnabled: false, isSydney: false,
+    });
+  }
+});

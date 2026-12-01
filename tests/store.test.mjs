@@ -483,3 +483,18 @@ test('completeSetup updates an existing settings doc', async () => {
   assert.equal(ctl.writes.at(-1).op, 'update');
   assert.equal(ctl.writes.at(-1).data.setupDone, true);
 });
+
+test('completeSetup without an airport leaves updateSettings working', async () => {
+  const { ctl, store } = setup();
+  await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: null, currency: 'USD', researchEnabled: false });
+  assert.equal(ctl.writes.at(-1).data.home, '');
+  await store.updateSettings({ defaultTier: 'mid' });
+  assert.equal(ctl.writes.at(-1).op, 'update');
+});
+
+test('completeSetup on an existing doc refreshes home', async () => {
+  const { db, ctl, store } = setup();
+  await db.doc('settings/main').set({ start: '2027-01-01', end: '2027-05-31', periods: [], defaultTier: 'shoestring', home: 'SYD' });
+  await store.completeSetup({ plannerName: 'P', ownerName: 'M', homeCity: 'Boston', homeAirport: 'bos', currency: 'USD', researchEnabled: false });
+  assert.equal(ctl.writes.at(-1).data.home, 'BOS');
+});

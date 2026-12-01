@@ -295,7 +295,7 @@ export function createStore(db, userId) {
       checkRange(merged.start, merged.end, { allowNull: false });
       if (!TIERS.includes(merged.defaultTier)) throw new TypeError(`bad tier: ${merged.defaultTier}`);
       if (!Array.isArray(merged.periods)) throw new TypeError('periods must be a list');
-      if (typeof merged.home !== 'string' || !merged.home) throw new TypeError('home must be a string');
+      if (typeof merged.home !== 'string') throw new TypeError('home must be a string');
       const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(base[k], v)));
       if (!Object.keys(changed).length) return;
       await db.doc(`settings/${SETTINGS_ID}`).update(changed);
@@ -306,10 +306,10 @@ export function createStore(db, userId) {
   // or updates it when present. Never touches other settings on an existing doc.
   const completeSetup = guard(async (fields) => {
     if (!isObj(fields)) throw new TypeError('fields must be an object');
-    const text = (v, max, name, { allowEmpty = false } = {}) => {
+    const text = (v, max, name) => {
       if (typeof v !== 'string') throw new TypeError(`${name} must be a string`);
       const t = v.trim();
-      if ((!t && !allowEmpty) || t.length > max) throw new TypeError(`${name} must be 1-${max} characters`);
+      if (!t || t.length > max) throw new TypeError(`${name} must be 1-${max} characters`);
       return t;
     };
     const plannerName = text(fields.plannerName, 40, 'plannerName');
@@ -335,7 +335,7 @@ export function createStore(db, userId) {
           home: homeAirport || '', ...setup,
         });
       } else {
-        await ref.update(setup);
+        await ref.update({ ...setup, home: homeAirport || '' });
       }
     });
   });

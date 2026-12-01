@@ -13,7 +13,10 @@ export function plannerConfig(doc) {
   const legacy = d.home === 'SYD' && d.setupDone !== true;
   const done = d.setupDone === true || legacy;
   if (!done) {
-    return { setup: 'needed', ...SYDNEY_DEFAULTS, isSydney: true };
+    return {
+      setup: 'needed', plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null,
+      currency: 'AUD', researchEnabled: false, isSydney: false,
+    };
   }
   const base = legacy ? SYDNEY_DEFAULTS : { plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null, currency: 'AUD', researchEnabled: false };
   const homeAirport = code(d.homeAirport, base.homeAirport);
