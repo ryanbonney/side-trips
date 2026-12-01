@@ -26,3 +26,8 @@ Artifact: https://claude.ai/artifact/CvABQpKBoicLsjddsw3FDS
 - Validator: `node research/validate.mjs <file> <start> <end> <travellers> <tier>`; `--clean <file>` deletes inside `research/out/` only.
 - The scheduled-task tool has no field for a working folder or tool/permission restrictions. The task took the creating session's folder, `<another project folder>`, where the project-level `web-reader` agent doesn't exist. It must be re-created from a session whose primary folder is this project (or its folder changed in the app) before it can run.
 - Writer tool limits are instructions in the prompt only, not enforced. In the test run the writer used `grep` via Bash (the prompt allows only validate.mjs).
+
+## Shareable planner publish (2026-11-30)
+- Sydney planner republished as the single-file bundle (v2, 15 db rules). Old src/* files were removed from the artifact. settings/main was upgraded (pinned v1→v2) with setupDone:true, plannerName 'Side Trips', homeCity 'Sydney', homeAirport 'SYD', currency 'AUD', researchEnabled:true. Existing trips are untouched.
+- Test copy: https://claude.ai/artifact/Wja73MfJfoHXDYDadimZ5k (throwaway; delete with owner's OK). Checked at the 'interact' level: writes to destinations/ and another person's alts/ are refused; writes to your own alts/<uid> are allowed (test doc removed afterwards).
+- Not clicked through as a signed-in viewer (built-in browser not signed in to claude.ai). The setup flow was verified locally with stubs in Tasks 8–10.
