@@ -2,7 +2,7 @@
 // Votes write only my own vote, and only on a tap.
 import { el } from './dom.js';
 import { shortDate } from './calendar.js';
-import { VOTES, STATUS_LABEL, statusOf, hasDates, nightsText, myVote, nextVote, tally } from './trip-logic.js';
+import { VOTES, LEGACY_MEH_LABEL, STATUS_LABEL, statusOf, hasDates, nightsText, myVote, nextVote, tally } from './trip-logic.js';
 import { nightsBetween } from '../dates.js';
 
 /** A row of toggle buttons: options = [[value, text], …]. Tapping the current one does nothing. */
@@ -25,16 +25,19 @@ export function datesText(trip) {
   return `${range} · ${nightsText(nightsBetween(trip.start, trip.end))}`;
 }
 
-/** 👍/👎/🤷 with counts. Buttons only when I can vote; tapping my current vote clears it. */
+/**
+ * I'm down / Not down / Suggest something else, with counts. Buttons only when I can vote; tapping
+ * my current vote clears it. Legacy 'Not fussed' votes show as a read-only count when there are any.
+ */
 export function voteRow(tripId, state, store, ctx, uid) {
   const votes = state?.votes || {};
   const t = tally(votes, tripId);
   const mine = myVote(votes, uid, tripId);
   const canVote = !!(uid && !ctx.viewOnly);
   return el('div', { class: 'vote-row', role: 'group', 'aria-label': 'Votes' },
-    VOTES.map(([key, emoji, label]) => {
+    VOTES.map(([key, label]) => {
       const count = String(t[key]);
-      if (!canVote) return el('span', { class: 'vote', 'aria-label': `${label}: ${count}` }, `${emoji} ${count}`);
+      if (!canVote) return el('span', { class: 'vote', 'aria-label': `${label}: ${count}` }, `${label} ${count}`);
       return el('button', {
         type: 'button', class: mine === key ? 'vote on' : 'vote',
         'aria-pressed': mine === key ? 'true' : 'false', 'aria-label': `${label}: ${count}`,
@@ -43,8 +46,9 @@ export function voteRow(tripId, state, store, ctx, uid) {
           Promise.resolve().then(() => store.vote(tripId, nextVote(mine, key)))
             .catch((e) => ctx.reportError(e));
         },
-      }, `${emoji} ${count}`);
-    }));
+      }, `${label} ${count}`);
+    }),
+    t.meh > 0 ? el('span', { class: 'vote', 'aria-label': `${LEGACY_MEH_LABEL}: ${t.meh}` }, `${LEGACY_MEH_LABEL} ${t.meh}`) : null);
 }
 
 /** The budget box for a budgetSummary() result. */

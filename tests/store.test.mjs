@@ -31,6 +31,8 @@ test('DB_RULES is the exact rules array', () => {
     { path: 'research', read: 'view', write: 'interact' },
     { path: 'guides', read: 'view', write: 'owner' },
     { path: 'destinations', read: 'view', write: 'owner' },
+    { path: 'alts', read: 'view', write: 'owner' }, { path: 'alts/{self}', read: 'view', write: 'interact' },
+    { path: 'backs', read: 'view', write: 'owner' }, { path: 'backs/{self}', read: 'view', write: 'interact' },
   ]);
 });
 
@@ -55,7 +57,7 @@ test('createStore(null, null) is read-only, rejects writes, delivers defaults on
   await tick();
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].settings, DEFAULT_SETTINGS);
-  for (const k of ['members', 'availability', 'votes', 'trips', 'research', 'guides']) assert.deepEqual(seen[0][k], {});
+  for (const k of ['members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs']) assert.deepEqual(seen[0][k], {});
   unsub();
 });
 
@@ -72,9 +74,9 @@ test('watchAll subscribes once per collection and shares subscriptions', async (
   const b = store.watchAll(() => {});
   await tick();
   assert.deepEqual([...ctl.subscriptions].sort(),
-    ['availability', 'destinations', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
+    ['alts', 'availability', 'backs', 'destinations', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
   a();
-  assert.equal(ctl.listenerCount(), 8);
+  assert.equal(ctl.listenerCount(), 10);
   b();
   assert.equal(ctl.listenerCount(), 0);
 });
@@ -160,11 +162,11 @@ test('vote writes only votes/<self>; null removes my vote', async () => {
   ctl.remoteSet('votes/u2', { t1: 'down' });
   const w = await watching(store);
   await store.vote('t1', 'up');
-  await store.vote('t2', 'meh');
+  await store.vote('t2', 'alt');
   assert.deepEqual(ctl.writes.map((x) => x.path), ['votes/u1', 'votes/u1']);
-  assert.deepEqual(w.get().votes.u1, { t1: 'up', t2: 'meh' });
+  assert.deepEqual(w.get().votes.u1, { t1: 'up', t2: 'alt' });
   await store.vote('t1', null);
-  assert.deepEqual(w.get().votes.u1, { t2: 'meh' });
+  assert.deepEqual(w.get().votes.u1, { t2: 'alt' });
   assert.deepEqual(w.get().votes.u2, { t1: 'down' });
   assert.ok(ctl.writes.every((x) => x.path === 'votes/u1'));
   await assert.rejects(store.vote('t1', 'maybe'), TypeError);
@@ -186,8 +188,8 @@ test('vote and setDay skip unchanged writes', async () => {
 test('writes to one doc run one at a time and none are lost', async () => {
   const { ctl, store } = setup('u1');
   const w = await watching(store);
-  await Promise.all([store.vote('a', 'up'), store.vote('b', 'down'), store.vote('c', 'meh')]);
-  assert.deepEqual(ctl.docs.get('votes/u1'), { a: 'up', b: 'down', c: 'meh' });
+  await Promise.all([store.vote('a', 'up'), store.vote('b', 'down'), store.vote('c', 'alt')]);
+  assert.deepEqual(ctl.docs.get('votes/u1'), { a: 'up', b: 'down', c: 'alt' });
   w.unsub();
 });
 

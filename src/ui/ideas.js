@@ -60,7 +60,7 @@ export function render(root, state, store, ctx) {
   if (!idInfo.known) idInfo.promise.then(rerender);
   const uid = idInfo.value;
 
-  root.append(el('p', { class: 'muted' }, 'Places someone might like to go. Vote 👍 keen, 👎 not keen or 🤷 not fussed; tap your vote again to take it back.'));
+  root.append(el('p', { class: 'muted' }, 'Places someone might like to go. Tap I’m down, Not down or Suggest something else; tap your choice again to take it back.'));
   if (!ctx.viewOnly) root.append(addForm(store, ctx, rerender));
 
   const ideas = sortIdeas(state?.trips, state?.votes);

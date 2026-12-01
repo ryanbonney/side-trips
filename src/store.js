@@ -16,6 +16,8 @@ export const DB_RULES = [
   { path: 'research', read: 'view', write: 'interact' },
   { path: 'guides', read: 'view', write: 'owner' },
   { path: 'destinations', read: 'view', write: 'owner' },
+  { path: 'alts', read: 'view', write: 'owner' }, { path: 'alts/{self}', read: 'view', write: 'interact' },
+  { path: 'backs', read: 'view', write: 'owner' }, { path: 'backs/{self}', read: 'view', write: 'interact' },
 ];
 
 // Defaults come from code constants. They are never written to the db as a seed.
@@ -23,13 +25,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
   start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: UNSW_2027, defaultTier: 'shoestring', home: 'SYD',
 });
 
-const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations'];
+const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs'];
 const SETTINGS_ID = 'main';
 const LOAD_TIMEOUT_MS = 10000;
 export const STATUSES = ['idea', 'planned', 'booked', 'done'];
 export { TIERS };
-const VOTES = ['up', 'down', 'meh'];
-const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags'];
+// Stored votes. Legacy 'meh' may still be in the db and is read (counted) but never written.
+const VOTES = ['up', 'down', 'alt'];
+const NOTE_MAX = 280;
+const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags', 'note'];
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
@@ -62,18 +66,29 @@ const strArray = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'
 
 function checkTripFields(t) {
   // Existence is checked in the UI: the destination may be a built-in or a planner-database doc.
-  if (typeof t.destId !== 'string' || !t.destId || t.destId.length > 80) throw new TypeError('destId must be 1-80 characters');
+  checkDestId(t.destId);
   checkRange(t.start, t.end, { allowNull: true });
   if (!STATUSES.includes(t.status)) throw new TypeError(`bad status: ${t.status}`);
   if (!TIERS.includes(t.tier)) throw new TypeError(`bad tier: ${t.tier}`);
   if (!strArray(t.travellers)) throw new TypeError('travellers must be a list of user ids');
   if (!strArray(t.tags)) throw new TypeError('tags must be a list of strings');
+  if (t.note != null) checkNote(t.note);
 }
+
+function checkNote(note) {
+  if (typeof note !== 'string') throw new TypeError('note must be text');
+  if (note.trim().length > NOTE_MAX) throw new TypeError(`note must be at most ${NOTE_MAX} characters`);
+  return note.trim();
+}
+
+const checkDestId = (id) => {
+  if (typeof id !== 'string' || !id || id.length > 80) throw new TypeError('destId must be 1-80 characters');
+};
 
 function emptyState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
-    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {},
+    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {}, alts: {}, backs: {},
   };
 }
 
@@ -259,26 +274,112 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     });
   });
 
-  // null removes my vote for that trip.
+  const checkTripId = (tripId) => { if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required'); };
+
+  // Only ever adds or removes my own id, and writes only the travellers field. Never empties the
+  // list: if I'm the only traveller, "Not down" keeps me on it. A missing trip is left alone.
+  function syncTraveller(tripId, join) {
+    return serial(`trips/${tripId}`, async () => {
+      const base = await readDoc('trips', tripId);
+      if (!base) return;
+      const list = strArray(base.travellers) ? base.travellers : [];
+      const has = list.includes(userId);
+      let next;
+      if (join && !has) next = [...list, userId];
+      else if (!join && has && list.length > 1) next = list.filter((x) => x !== userId);
+      else return;
+      await db.doc(`trips/${tripId}`).update({ travellers: next });
+    });
+  }
+
+  // null removes my vote for that trip. 'up' also puts me on the trip's travellers; 'down' takes
+  // me off (never leaving it empty). Those are the only automated travellers changes.
   const vote = guard(async (tripId, value) => {
-    if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required');
-    if (value !== null && !VOTES.includes(value)) throw new TypeError("vote must be 'up', 'down', 'meh' or null");
-    return serial(`votes/${userId}`, async () => {
+    checkTripId(tripId);
+    if (value !== null && !VOTES.includes(value)) throw new TypeError("vote must be 'up', 'down', 'alt' or null");
+    await serial(`votes/${userId}`, async () => {
       const next = { ...((await readDoc('votes', userId)) || {}) };
       if ((next[tripId] ?? null) === value) return;
       if (value === null) delete next[tripId]; else next[tripId] = value;
       await db.doc(`votes/${userId}`).set(next);
     });
+    if (value === 'up' || value === 'down') await syncTraveller(tripId, value === 'up');
   });
 
-  const addTrip = guard(async ({ destId, start = null, end = null, tags = [] } = {}) => {
+  // My counter-suggestion for a trip: new dates, another place, or both. Replaces any earlier one.
+  // Existence of destId is checked in the UI (built-in or planner-database place).
+  const suggestAlt = guard(async (tripId, { start = null, end = null, destId = null, note = '' } = {}) => {
+    checkTripId(tripId);
+    checkRange(start, end, { allowNull: true });
+    if (destId != null) checkDestId(destId);
+    if (start == null && destId == null) throw new TypeError('suggest new dates, another place, or both');
+    const cleanNote = note == null ? '' : checkNote(note);
+    if (!(await readDoc('trips', tripId))) throw new Error('no-such-trip');
+    const alt = { start: start ?? null, end: end ?? null, destId: destId ?? null, note: cleanNote, createdAt: nowIso() };
+    return serial(`alts/${userId}`, async () => {
+      const base = (await readDoc('alts', userId)) || {};
+      await db.doc(`alts/${userId}`).set({ ...base, [tripId]: alt });
+    });
+  });
+
+  const withdrawAlt = guard(async (tripId) => {
+    checkTripId(tripId);
+    return serial(`alts/${userId}`, async () => {
+      const base = (await readDoc('alts', userId)) || {};
+      if (!(tripId in base)) return;
+      const next = { ...base };
+      delete next[tripId];
+      await db.doc(`alts/${userId}`).set(next);
+    });
+  });
+
+  // Back (or un-back) someone's alternative. Writes only backs/<self>.
+  const backAlt = guard(async (tripId, authorUid, on) => {
+    checkTripId(tripId);
+    if (typeof authorUid !== 'string' || !authorUid) throw new TypeError('authorUid required');
+    if (typeof on !== 'boolean') throw new TypeError('on must be true or false');
+    if (on && !isObj((await readDoc('alts', authorUid))?.[tripId])) throw new TypeError('no such alternative');
+    const key = `${tripId}:${authorUid}`;
+    return serial(`backs/${userId}`, async () => {
+      const base = (await readDoc('backs', userId)) || {};
+      if (!!base[key] === on) return;
+      const next = { ...base };
+      if (on) next[key] = true; else delete next[key];
+      await db.doc(`backs/${userId}`).set(next);
+    });
+  });
+
+  // "Use this" (after a confirm tap in the UI): re-reads the alternative, re-checks it, then sets
+  // only the trip's dates and/or destination. placeExists keeps place logic out of the store.
+  const useAlt = guard(async (tripId, authorUid, placeExists) => {
+    checkTripId(tripId);
+    if (typeof authorUid !== 'string' || !authorUid) throw new TypeError('authorUid required');
+    if (typeof placeExists !== 'function') throw new TypeError('placeExists must be a function');
+    const alt = (await readDoc('alts', authorUid))?.[tripId];
+    if (!isObj(alt)) throw new Error('alt-gone');
+    const patch = {};
+    if (alt.start != null || alt.end != null) {
+      try { checkRange(alt.start, alt.end, { allowNull: false }); } catch { throw new TypeError('those dates are not valid any more'); }
+      patch.start = alt.start; patch.end = alt.end;
+    }
+    if (alt.destId != null) {
+      if (typeof alt.destId !== 'string' || !placeExists(alt.destId)) throw new TypeError('that place is not available any more');
+      patch.destId = alt.destId;
+    }
+    if (!Object.keys(patch).length) throw new TypeError('that alternative has nothing to use');
+    return updateTrip(tripId, patch);
+  });
+
+  const addTrip = guard(async ({ destId, start = null, end = null, tags = [], note = null } = {}) => {
     if (!Array.isArray(tags)) throw new TypeError('tags must be a list of strings');
+    const cleanNote = note == null ? '' : checkNote(note);
     const settings = { ...DEFAULT_SETTINGS, ...((await readDoc('settings', SETTINGS_ID)) || {}) };
     const trip = {
       destId, start, end, status: 'idea', travellers: [userId],
       tier: TIERS.includes(settings.defaultTier) ? settings.defaultTier : 'shoestring',
       tags: [...tags], createdBy: userId, createdAt: nowIso(),
     };
+    if (cleanNote) trip.note = cleanNote;
     checkTripFields(trip);
     const ref = db.collection('trips').doc();
     await serial(ref.path, () => ref.set(trip));
@@ -289,6 +390,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (!isObj(patch)) throw new TypeError('patch must be an object');
     const bad = Object.keys(patch).filter((k) => !TRIP_KEYS.includes(k));
     if (bad.length) throw new TypeError(`not editable: ${bad.join(', ')}`);
+    if (typeof patch.note === 'string') patch = { ...patch, note: checkNote(patch.note) };
     return serial(`trips/${tripId}`, async () => {
       const base = await readDoc('trips', tripId);
       if (!base) throw new Error('no-such-trip');
@@ -434,7 +536,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   return {
-    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, vote, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, vote, suggestAlt, withdrawAlt, backAlt, useAlt, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
     addDestination, updateDestination, hideDestination, deleteDestination,
   };
 }

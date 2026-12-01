@@ -12,7 +12,9 @@ import { TAGS } from '../places.js';
 export { TIERS, STATUSES };
 export const STATUS_LABEL = { idea: 'Idea', planned: 'Planned', booked: 'Booked', done: 'Done' };
 export const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
-export const VOTES = [['up', '👍', 'Keen'], ['down', '👎', 'Not keen'], ['meh', '🤷', 'Not fussed']];
+export const VOTES = [['up', 'I\'m down'], ['down', 'Not down'], ['alt', 'Suggest something else']];
+/** Legacy stored vote, shown only as a read-only count. Never written. */
+export const LEGACY_MEH_LABEL = 'Not fussed';
 export { TAGS };
 export const SORTS = [['group', 'For the group'], ['cheapest', 'Cheapest'], ['closest', 'Closest']];
 export const LINK_CATEGORIES = [['flights', 'Flights'], ['stays', 'Stays'], ['activities', 'Things to do'], ['ground', 'Ground transport']];
@@ -37,15 +39,42 @@ export function myVote(votes, uid, tripId) {
   return VOTES.some(([k]) => k === v) ? v : null;
 }
 
-/** Counts of every person's vote on one trip; net = up − down. */
+/** Counts of every person's vote on one trip (legacy 'meh' in meh); net = up − down. */
 export function tally(votes, tripId) {
-  const out = { up: 0, down: 0, meh: 0, net: 0 };
+  const out = { up: 0, down: 0, alt: 0, meh: 0, net: 0 };
   for (const doc of Object.values(votes || {})) {
     const v = doc && typeof doc === 'object' ? doc[tripId] : null;
-    if (v === 'up' || v === 'down' || v === 'meh') out[v] += 1;
+    if (v === 'up' || v === 'down' || v === 'alt' || v === 'meh') out[v] += 1;
   }
   out.net = out.up - out.down;
   return out;
+}
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Everyone's alternative for one trip: [{ author, alt, backers: [uid] }], most backers first, then oldest. */
+export function altsFor(state, tripId) {
+  const backs = state?.backs || {};
+  const out = [];
+  for (const [author, doc] of Object.entries(state?.alts || {})) {
+    const alt = isObj(doc) ? doc[tripId] : null;
+    if (!isObj(alt)) continue;
+    const key = `${tripId}:${author}`;
+    const backers = Object.entries(backs).filter(([, b]) => isObj(b) && b[key] === true).map(([uid]) => uid);
+    out.push({ author, alt, backers });
+  }
+  const at = (x) => (typeof x.alt.createdAt === 'string' ? x.alt.createdAt : '');
+  return out.sort((a, b) => b.backers.length - a.backers.length || at(a).localeCompare(at(b)));
+}
+
+/** '4 down · 1 not down · 2 alternatives'; zero parts left out; '' when there is nothing. */
+export function voteSummary(t, altCount = 0) {
+  const n = (x) => (Number.isInteger(x) && x > 0 ? x : 0);
+  const parts = [];
+  if (n(t?.up)) parts.push(`${n(t.up)} down`);
+  if (n(t?.down)) parts.push(`${n(t.down)} not down`);
+  if (n(altCount)) parts.push(`${n(altCount)} alternative${n(altCount) === 1 ? '' : 's'}`);
+  return parts.join(' · ');
 }
 
 /** Net votes summed over every trip to each destination (the finder's tie-break). */
@@ -60,7 +89,7 @@ export function votesByDest(trips, votes) {
 
 const created = (t) => (typeof t?.createdAt === 'string' ? t.createdAt : '');
 
-/** Idea trips as [{ id, trip, dest, votes }], most net votes first, then most 👍, then newest. */
+/** Idea trips as [{ id, trip, dest, votes }], most net votes first, then most "I'm down", then newest. */
 export function sortIdeas(trips, votes) {
   return Object.entries(trips || {})
     .filter(([, t]) => t && statusOf(t) === 'idea' && byId(t.destId))

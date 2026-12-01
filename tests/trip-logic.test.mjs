@@ -16,13 +16,13 @@ const load = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, impo
 test('nextVote: tapping my current vote clears it', () => {
   assert.equal(nextVote('up', 'up'), null);
   assert.equal(nextVote('up', 'down'), 'down');
-  assert.equal(nextVote(null, 'meh'), 'meh');
+  assert.equal(nextVote(null, 'alt'), 'alt');
 });
 
 test('tally, myVote and votesByDest', () => {
   const votes = { a: { t1: 'up', t2: 'down' }, b: { t1: 'up' }, c: { t1: 'down', t2: 'bogus' } };
-  assert.deepEqual(tally(votes, 't1'), { up: 2, down: 1, meh: 0, net: 1 });
-  assert.deepEqual(tally(votes, 't2'), { up: 0, down: 1, meh: 0, net: -1 });
+  assert.deepEqual(tally(votes, 't1'), { up: 2, down: 1, alt: 0, meh: 0, net: 1 });
+  assert.deepEqual(tally(votes, 't2'), { up: 0, down: 1, alt: 0, meh: 0, net: -1 });
   assert.equal(myVote(votes, 'a', 't2'), 'down');
   assert.equal(myVote(votes, 'c', 't2'), null);
   assert.equal(myVote(votes, null, 't1'), null);
