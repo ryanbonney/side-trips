@@ -1,5 +1,6 @@
 // Planner identity and home base, read from the settings doc. Pure.
 // A settings doc is "set up" when setupDone is true, or when it is the legacy Sydney doc (home 'SYD').
+// Built-in Sydney places: builtInPlaces === true or the legacy doc. New copies never set the flag.
 export const SYDNEY_DEFAULTS = Object.freeze({
   plannerName: 'Side Trips', ownerName: '', homeCity: 'Sydney', homeAirport: 'SYD', currency: 'AUD', researchEnabled: true,
 });
@@ -36,7 +37,8 @@ export function plannerConfig(doc) {
     currency: code(d.currency, base.currency),
     researchEnabled: typeof d.researchEnabled === 'boolean' ? d.researchEnabled : base.researchEnabled,
   };
-  cfg.isSydney = cfg.homeAirport === 'SYD';
+  // isSydney: uses the built-in Sydney places and Sydney link hosts. Set by flag (or legacy), never by the airport.
+  cfg.isSydney = d.builtInPlaces === true || legacy;
   return cfg;
 }
 

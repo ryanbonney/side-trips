@@ -75,7 +75,7 @@ function bostonSeed() {
 
 function sydneySeed() {
   return {
-    'settings/main': SYDNEY_SETTINGS,
+    'settings/main': { ...SYDNEY_SETTINGS, builtInPlaces: true },
     'members/u-owner': { joinedAt: '2026-11-20T10:00:00Z' },
     'trips/t-melb': { destId: 'melbourne', start: '2027-03-20', end: '2027-03-22', status: 'planned', travellers: ['u-owner'], tier: 'shoestring', tags: ['city'], createdBy: 'u-owner', createdAt: '2026-11-21T10:00:00Z' },
   };

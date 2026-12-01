@@ -65,7 +65,7 @@ New fields: `setupDone: boolean`, `plannerName`, `ownerName`, `homeCity`, `homeA
 - Kinds gain `busy` (a generic "can't travel" period) alongside break/holiday/exams/study/teaching/orientation.
 
 ### Destinations
-- Sydney (homeAirport SYD and no `destinations` docs): the built-in list, unchanged.
+- Sydney (settings `builtInPlaces: true`, or the legacy doc with home 'SYD' and no `setupDone`): the built-in list, unchanged, whatever the home airport later becomes. New copies never set `builtInPlaces`.
 - Any other planner: the `destinations` collection (owner-only write), with the same shape as today's `Destination` plus `currency`. It's validated on read, so invalid entries are skipped and shown to the owner as "1 place couldn't be shown".
 - "Suggest places from <city>" calls `sample.json` with a prompt and schema, then validates. The owner reviews the list (keep or remove each) before saving.
 - Manual add: name, region, airport code or ground mode, travel time, minimum nights, tags, and one price band per tier (or "copy shoestring × multipliers" like the built-in list).
@@ -124,7 +124,7 @@ Applies to every planner, Sydney included. Already true today: any member can ad
 
 ## Answers to the builder review
 
-- **The Sydney planner already has `settings/main`** (seeded 2026-11-20 with `home: 'SYD'`), so it counts as set up and never sees the setup screen. Republishing Sydney also writes `setupDone: true`, `plannerName: 'Side Trips'`, `homeCity: 'Sydney'`, `homeAirport: 'SYD'`, `currency: 'AUD'`, `researchEnabled: true` to it (owner write, version-pinned).
+- **The Sydney planner already has `settings/main`** (seeded 2026-11-20 with `home: 'SYD'`), so it counts as set up and never sees the setup screen. Republishing Sydney also writes `setupDone: true`, `plannerName: 'Side Trips'`, `homeCity: 'Sydney'`, `homeAirport: 'SYD'`, `currency: 'AUD'`, `researchEnabled: true`, `builtInPlaces: true` to it (owner write, version-pinned).
 - **Research flag:** an explicit `researchEnabled` setting, default `false` for new copies. Only `true` shows the Research button. *(call)*
 - **Destination ids:** slug of the name plus a 4-character random suffix (e.g. `boston-nyc-k3f9`). A destination used by any trip is never hard-deleted; removing it sets `hidden: true`, so it leaves the finder and add-idea lists but its trips still work. Unused ones can be deleted. Trips whose destination is missing keep today's "This trip's destination isn't on the list". *(call)*
 - **Before setup:** non-owners see "This planner isn't set up yet. Ask <owner> to finish setup." with no other tabs. **After setup:** name, title, dates and breaks are editable any time. Changing home city, airport or currency is allowed but warns that existing destinations and prices stay in the old values until the owner re-suggests or edits them. Nothing is converted automatically. *(call)*

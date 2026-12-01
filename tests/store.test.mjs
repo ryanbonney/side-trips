@@ -641,5 +641,8 @@ test('updateSettings checks breaks, dates and planner fields before writing', as
   assert.equal(last.plannerName, 'Trips');
   await store.updateSettings({ homeAirport: null });
   assert.equal(w.get().settings.homeAirport, null);
+  await assert.rejects(store.updateSettings({ builtInPlaces: 'yes' }), TypeError);
+  await store.updateSettings({ builtInPlaces: true });
+  assert.equal(w.get().settings.builtInPlaces, true);
   w.unsub();
 });

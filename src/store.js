@@ -34,7 +34,7 @@ export { TIERS };
 const VOTES = ['up', 'down', 'alt'];
 const NOTE_MAX = 280;
 const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags', 'note'];
-const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled'];
+const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled', 'builtInPlaces'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
 const PERIOD_KINDS = ['break', 'holiday', 'exams', 'busy', 'study', 'teaching', 'orientation'];
@@ -128,7 +128,7 @@ function cleanSettingsPatch(patch) {
     if (!/^[A-Z]{3}$/.test(c)) throw new TypeError('currency must be 3 letters');
     out.currency = c;
   }
-  for (const k of ['setupDone', 'researchEnabled']) if (k in patch && typeof patch[k] !== 'boolean') throw new TypeError(`${k} must be true or false`);
+  for (const k of ['setupDone', 'researchEnabled', 'builtInPlaces']) if (k in patch && typeof patch[k] !== 'boolean') throw new TypeError(`${k} must be true or false`);
   if ('periods' in patch) out.periods = checkPeriods(patch.periods);
   return out;
 }

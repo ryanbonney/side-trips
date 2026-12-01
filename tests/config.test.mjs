@@ -60,3 +60,13 @@ test('subtitleFor: home city and month span', () => {
   assert.equal(subtitleFor(bos, 'bad', '2027-03-20'), 'From Boston');
   assert.equal(subtitleFor(plannerConfig(undefined), '2027-01-01', '2027-05-31'), '');
 });
+
+test('built-in Sydney places follow the builtInPlaces flag, not the airport', () => {
+  const flagged = plannerConfig({ setupDone: true, builtInPlaces: true, homeAirport: null, homeCity: 'Sydney', home: '' });
+  assert.equal(flagged.isSydney, true);
+  assert.equal(flagged.homeAirport, null);
+  const noFlag = plannerConfig({ setupDone: true, homeAirport: 'SYD', homeCity: 'Sydney', home: 'SYD' });
+  assert.equal(noFlag.isSydney, false);
+  assert.equal(plannerConfig({ home: 'SYD' }).isSydney, true);
+  assert.equal(plannerConfig({ home: 'SYD', builtInPlaces: 'yes', setupDone: true }).isSydney, false);
+});
