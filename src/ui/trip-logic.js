@@ -7,7 +7,7 @@ import { pickBands, validateGuide } from '../guide.js';
 import { isDate, shortDate } from './calendar.js';
 import { normaliseAirport } from '../config.js';
 import { TIERS, STATUSES } from '../store.js';
-import { TAGS } from '../places.js';
+import { TAGS, CUSTOM_ID, resolveTripPlace, validateCustomPlace } from '../places.js';
 
 // Allow-lists: anything used to build a class name or a label comes from these, never from data.
 export { TIERS, STATUSES };
@@ -20,6 +20,7 @@ export { TAGS };
 export const SORTS = [['group', 'For the group'], ['cheapest', 'Cheapest'], ['closest', 'Closest']];
 export const LINK_CATEGORIES = [['flights', 'Flights'], ['stays', 'Stays'], ['activities', 'Things to do'], ['ground', 'Ground transport']];
 export const MAX_TRIP_NIGHTS = 60;
+export const NO_ESTIMATE = 'No estimate yet — see the booking links';
 const RESEARCH_LABEL = { queued: 'Queued', researching: 'Researching', done: 'Ready', failed: 'Failed' };
 const BUDGET_LINES = [['transport', 'Getting there'], ['stay', 'Stay'], ['food', 'Food'], ['activities', 'Activities'], ['nightlife', 'Nightlife']];
 
@@ -93,20 +94,22 @@ const created = (t) => (typeof t?.createdAt === 'string' ? t.createdAt : '');
 /**
  * Idea trips as [{ id, trip, dest, votes }], most net votes first, then most "I'm down", then newest.
  * placeById resolves destinations (pass ctx.placeById); it defaults to the built-in Sydney list.
+ * resolve(trip) gives each trip's place; by default a custom trip's own place, else placeById(destId).
  */
-export function sortIdeas(trips, votes, placeById = byId) {
+export function sortIdeas(trips, votes, placeById = byId, resolve = (t) => resolveTripPlace(t, placeById)) {
   return Object.entries(trips || {})
-    .filter(([, t]) => t && statusOf(t) === 'idea' && placeById(t.destId))
-    .map(([id, trip]) => ({ id, trip, dest: placeById(trip.destId), votes: tally(votes, id) }))
+    .filter(([, t]) => t && statusOf(t) === 'idea')
+    .map(([id, trip]) => ({ id, trip, dest: resolve(trip) || null, votes: tally(votes, id) }))
+    .filter((x) => x.dest)
     .sort((a, b) => b.votes.net - a.votes.net || b.votes.up - a.votes.up || created(b.trip).localeCompare(created(a.trip)));
 }
 
 /** Trips grouped by status, in status order: [{ status, label, items: [{ id, trip, dest }] }]. Empty groups dropped. */
-export function groupTrips(trips, placeById = byId) {
+export function groupTrips(trips, placeById = byId, resolve = (t) => resolveTripPlace(t, placeById)) {
   const groups = STATUSES.map((status) => ({ status, label: STATUS_LABEL[status], items: [] }));
   for (const [id, trip] of Object.entries(trips || {})) {
     if (!trip || typeof trip !== 'object') continue;
-    groups[STATUSES.indexOf(statusOf(trip))].items.push({ id, trip, dest: placeById(trip.destId) || null });
+    groups[STATUSES.indexOf(statusOf(trip))].items.push({ id, trip, dest: resolve(trip) || null });
   }
   for (const g of groups) {
     g.items.sort((a, b) => (hasDates(a.trip) ? a.trip.start : '9999').localeCompare(hasDates(b.trip) ? b.trip.start : '9999')
@@ -122,14 +125,15 @@ export function myTripsFilter(trips, uid) {
     .filter(([, t]) => t && typeof t === 'object' && (travellersOf(t).includes(uid) || t.createdBy === uid)));
 }
 
-/** Destination ids used by any trip or any alternative. Such places are hidden, never deleted. */
+/** Destination ids used by any trip or any alternative. Such places are hidden, never deleted. Custom places don't count. */
 export function placesInUse(trips, alts) {
   const out = new Set();
   for (const t of Object.values(trips || {})) if (t && typeof t.destId === 'string') out.add(t.destId);
+  out.delete(CUSTOM_ID);
   // An alternative only counts while its trip exists.
   for (const doc of Object.values(alts || {})) {
     if (!isObj(doc)) continue;
-    for (const [tripId, a] of Object.entries(doc)) if (isObj(a) && typeof a.destId === 'string' && isObj(trips?.[tripId])) out.add(a.destId);
+    for (const [tripId, a] of Object.entries(doc)) if (isObj(a) && typeof a.destId === 'string' && a.destId !== CUSTOM_ID && isObj(trips?.[tripId])) out.add(a.destId);
   }
   return out;
 }
@@ -226,9 +230,11 @@ export function guideHeader(guide) {
  */
 export function budgetSummary({ dest, tier, nights, travellers, draft = null, researched = null, currency = 'AUD', viewerAirport = null, homeAirport = null, guide = null }) {
   const t = TIERS.includes(tier) ? tier : 'shoestring';
-  const n = Number.isInteger(nights) && nights >= 0 ? nights : dest.minNights;
+  const n = Number.isInteger(nights) && nights >= 0 ? nights : (Number.isInteger(dest?.minNights) ? dest.minNights : 1);
   const people = Number.isInteger(travellers) && travellers >= 1 ? travellers : 1;
-  let bands = pickBands(dest, draft, researched)[t];
+  // A typed-in city without estimates: use a guide's bands if there are any, else say so.
+  let bands = pickBands({ ...dest, bands: isObj(dest?.bands) ? dest.bands : {} }, draft, researched)[t];
+  if (!bands) return { rows: [], total: NO_ESTIMATE, noEstimate: true };
   const source = researched && bands === researched.bands?.[t] ? 'researched guide'
     : draft && bands === draft.bands?.[t] ? 'draft guide' : 'built-in estimate';
   // A traveller flying from elsewhere: use guide options priced for their airport, else leave getting there out.
@@ -275,7 +281,8 @@ export const NOTE_MAX = 280;
 export function altProposal(alt, placeName) {
   if (!alt || typeof alt !== 'object') return '';
   const parts = [];
-  if (alt.destId != null) parts.push(placeName || 'a place that isn’t on the list');
+  const custom = alt.destId === CUSTOM_ID && validateCustomPlace(alt.place).ok ? alt.place.name : null;
+  if (alt.destId != null) parts.push(custom || (alt.destId === CUSTOM_ID ? null : placeName) || 'a place that isn’t on the list');
   if (isDate(alt.start) && isDate(alt.end)) parts.push(alt.start === alt.end ? shortDate(alt.start) : `${shortDate(alt.start)} – ${shortDate(alt.end)}`);
   return parts.join(', ');
 }
@@ -347,8 +354,9 @@ export function backAltError(e) {
   return e instanceof TypeError && e.message === 'no such alternative' ? WITHDRAWN : null;
 }
 
-/** True when an alternative has no place, or its place is still offered in this planner (not hidden or deleted). */
+/** True when an alternative has no place, a valid typed-in place, or a place still offered in this planner (not hidden or deleted). */
 export function altPlaceUsable(alt, places) {
   if (alt?.destId == null) return true;
+  if (alt.destId === CUSTOM_ID) return validateCustomPlace(alt.place).ok;
   return Array.isArray(places) && places.some((p) => p && p.id === alt.destId);
 }

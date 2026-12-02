@@ -6,7 +6,7 @@ import { UNSW_2027, DEFAULT_RANGE, daysIn, nightsBetween } from './dates.js';
 import { validateSchedule, cleanClasses, freeByDefault } from './schedule.js';
 import { validateGuide, TIERS } from './guide.js';
 import { normaliseAirport } from './config.js';
-import { validateDestination, makeDestId } from './places.js';
+import { validateDestination, makeDestId, validateCustomPlace, cleanCustomPlace, CUSTOM_ID } from './places.js';
 
 export const DB_RULES = [
   { path: 'settings', read: 'view', write: 'admin' },
@@ -35,7 +35,7 @@ export { TIERS };
 // Stored votes. Legacy 'meh' may still be in the db and is read (counted) but never written.
 const VOTES = ['up', 'down', 'alt'];
 const NOTE_MAX = 280;
-const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags', 'note'];
+const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags', 'note', 'place'];
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled', 'builtInPlaces'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
@@ -71,6 +71,7 @@ const strArray = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'
 function checkTripFields(t) {
   // Existence is checked in the UI: the destination may be a built-in or a planner-database doc.
   checkDestId(t.destId);
+  checkPlace(t.destId, t.place);
   checkRange(t.start, t.end, { allowNull: true });
   if (!STATUSES.includes(t.status)) throw new TypeError(`bad status: ${t.status}`);
   if (!TIERS.includes(t.tier)) throw new TypeError(`bad tier: ${t.tier}`);
@@ -88,6 +89,14 @@ function checkNote(note) {
 const checkDestId = (id) => {
   if (typeof id !== 'string' || !id || id.length > 80) throw new TypeError('destId must be 1-80 characters');
 };
+
+// destId 'custom' needs a valid per-trip place; any other destId must have none.
+function checkPlace(destId, place) {
+  if (destId === CUSTOM_ID) {
+    const v = validateCustomPlace(place);
+    if (!v.ok) throw new TypeError(`custom place: ${v.errors[0]}`);
+  } else if (place != null) throw new TypeError('place is only for custom trips');
+}
 
 // Breaks and time off: each { name 1-60, start, end (on or after start), kind }. Returns clean copies.
 function checkPeriods(list) {
@@ -371,14 +380,15 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
 
   // My counter-suggestion for a trip: new dates, another place, or both. Replaces any earlier one.
   // Existence of destId is checked in the UI (built-in or planner-database place).
-  const suggestAlt = guard(async (tripId, { start = null, end = null, destId = null, note = '' } = {}) => {
+  const suggestAlt = guard(async (tripId, { start = null, end = null, destId = null, place = null, note = '' } = {}) => {
     checkTripId(tripId);
     checkRange(start, end, { allowNull: true });
-    if (destId != null) checkDestId(destId);
+    if (destId != null) { checkDestId(destId); checkPlace(destId, place); } else if (place != null) throw new TypeError('place is only for custom trips');
     if (start == null && destId == null) throw new TypeError('suggest new dates, another place, or both');
     const cleanNote = note == null ? '' : checkNote(note);
     if (!(await readDoc('trips', tripId))) throw new Error('no-such-trip');
     const alt = { start: start ?? null, end: end ?? null, destId: destId ?? null, note: cleanNote, createdAt: nowIso() };
+    if (destId === CUSTOM_ID) alt.place = cleanCustomPlace(place);
     return serial(`alts/${userId}`, async () => {
       const base = (await readDoc('alts', userId)) || {};
       await db.doc(`alts/${userId}`).set({ ...base, [tripId]: alt });
@@ -425,7 +435,11 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       try { checkRange(alt.start, alt.end, { allowNull: false }); } catch { throw new TypeError('those dates are not valid any more'); }
       patch.start = alt.start; patch.end = alt.end;
     }
-    if (alt.destId != null) {
+    if (alt.destId === CUSTOM_ID) {
+      // A typed-in city lives on the alternative itself, so it can't have been hidden or deleted.
+      if (!validateCustomPlace(alt.place).ok) throw new TypeError('that place is not available any more');
+      patch.destId = CUSTOM_ID; patch.place = cleanCustomPlace(alt.place);
+    } else if (alt.destId != null) {
       if (typeof alt.destId !== 'string' || !placeExists(alt.destId)) throw new TypeError('that place is not available any more');
       patch.destId = alt.destId;
     }
@@ -433,7 +447,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     return updateTrip(tripId, patch);
   });
 
-  const addTrip = guard(async ({ destId, start = null, end = null, tags = [], note = null } = {}) => {
+  const addTrip = guard(async ({ destId, place = null, start = null, end = null, tags = [], note = null } = {}) => {
     if (!Array.isArray(tags)) throw new TypeError('tags must be a list of strings');
     const cleanNote = note == null ? '' : checkNote(note);
     const settings = { ...DEFAULT_SETTINGS, ...((await readDoc('settings', SETTINGS_ID)) || {}) };
@@ -443,7 +457,9 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       tags: [...tags], createdBy: userId, createdAt: nowIso(),
     };
     if (cleanNote) trip.note = cleanNote;
+    if (place != null) trip.place = place;
     checkTripFields(trip);
+    if (trip.place) trip.place = cleanCustomPlace(trip.place);
     const ref = db.collection('trips').doc();
     await serial(ref.path, () => ref.set(trip));
     return ref.id;
@@ -457,10 +473,24 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     return serial(`trips/${tripId}`, async () => {
       const base = await readDoc('trips', tripId);
       if (!base) throw new Error('no-such-trip');
-      checkTripFields({ ...base, ...patch });
-      const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(base[k], v)));
+      const next = { ...base, ...patch };
+      // place: null removes the field; moving off 'custom' drops the trip's own place.
+      if (next.place === null || (next.destId !== CUSTOM_ID && 'destId' in patch && !('place' in patch && patch.place != null))) delete next.place;
+      checkTripFields(next);
+      if (next.place) next.place = cleanCustomPlace(next.place);
+      const ref = db.doc(`trips/${tripId}`);
+      if ('place' in base && !('place' in next)) {
+        // update() can't delete a field, so write the whole (just re-read) trip without it.
+        if (!same(base, next)) await ref.set(next);
+        return;
+      }
+      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => k in patch && !same(base[k], v)));
       if (!Object.keys(changed).length) return;
-      await db.doc(`trips/${tripId}`).update(changed);
+      if ('place' in changed && 'place' in base) {
+        // update() merges nested objects, so clear the old place first (as saveDraft does).
+        await ref.update({ place: null });
+      }
+      await ref.update(changed);
     });
   });
 

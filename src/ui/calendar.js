@@ -8,6 +8,7 @@ import { DEFAULT_RANGE, UNSW_2027, daysIn, periodsOn, nightsBetween } from '../d
 import { freeByDefault } from '../schedule.js';
 import { freeCountByDate } from '../store.js';
 import { byId } from '../destinations.js';
+import { resolveTripPlace } from '../places.js';
 import { myId, canJoin, joinCard } from './me.js';
 import { myTripsFilter, travellersOf, statusOf } from './trip-logic.js';
 
@@ -95,7 +96,7 @@ export function barsForWeek(week, trips, placeById = byId) {
     const to = t.end < days[days.length - 1] ? t.end : days[days.length - 1];
     const col = week.indexOf(from) + 1;
     const span = week.indexOf(to) - week.indexOf(from) + 1;
-    const place = placeById(t.destId)?.name || 'Trip';
+    const place = resolveTripPlace(t, placeById)?.name || 'Trip';
     const going = travellersOf(t).length;
     out.push({ id, col, span, place, going, label: `${place} · ${going}`, status: statusOf(t) });
   }
