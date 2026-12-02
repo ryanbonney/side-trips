@@ -56,7 +56,7 @@ test('reviewToClasses validates each row and merges duplicates', () => {
   assert.deepEqual(bad.problems, ['Row 1: add a start and end time.', 'Row 2: the end must be after the start.', 'Row 3: pick a day.']);
   assert.deepEqual(bad.classes, []);
 
-  assert.deepEqual(reviewToClasses([]).problems, ['Add at least one class, or use Remove schedule.']);
+  assert.deepEqual(reviewToClasses([]).problems, ['Add at least one class, or Cancel and use Remove schedule.']);
   const many = Array.from({ length: 41 }, (_, i) => ({ day: 'mon', start: `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`, end: '23:59' }));
   assert.deepEqual(reviewToClasses(many).problems, ['Keep it to 40 classes.']);
 });

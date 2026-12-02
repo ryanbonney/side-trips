@@ -100,7 +100,16 @@ export function previewText(place, currency) {
 // One Claude lookup per typed city name for this page load, shared by every re-render. A failed
 // call is not kept, so picking the city again asks again; it resolves name-only meanwhile.
 const lookups = new Map();
-export function lookUpCity(name, config, sample) {
+export const LOOKUP_TIMEOUT_MS = 20000;
+
+/** Resolves to the promise's value, or to fallback if it hasn't settled within ms. */
+export function withTimeout(promise, ms, fallback) {
+  let t;
+  const timer = new Promise((resolve) => { t = setTimeout(() => resolve(fallback), ms); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
+
+export function lookUpCity(name, config, sample, timeoutMs = LOOKUP_TIMEOUT_MS) {
   const key = normName(name);
   const currency = config?.currency || 'AUD';
   const nameOnly = () => fromCityAnswer(null, String(name).trim(), currency);
@@ -109,7 +118,7 @@ export function lookUpCity(name, config, sample) {
       .then(() => sample.json(buildCityPrompt(name, config)))
       .then((ans) => fromCityAnswer(ans, String(name).trim(), currency) || nameOnly(), () => { lookups.delete(key); return nameOnly(); }));
   }
-  return lookups.get(key);
+  return withTimeout(lookups.get(key), timeoutMs, nameOnly());
 }
 
 let seq = 0;

@@ -164,7 +164,7 @@ export function render(root, state, store, ctx) {
       seg('mine', 'Mark my days'), seg('pick', 'Pick trip dates')));
   }
   root.append(el('p', { class: 'muted small' }, ui.mode === 'mine'
-    ? 'Tap a day to switch between free and busy for you. Weekends and breaks start free.'
+    ? 'Tap a day to switch between free and busy for you. Weekends, breaks and (with a class schedule) class-free weekdays start free.'
     : 'Tap a start day, then an end day.'));
 
   // Selection panel

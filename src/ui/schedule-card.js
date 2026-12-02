@@ -57,7 +57,7 @@ export function importNotes({ dropped = 0, capped = 0, tooBig = false } = {}) {
 /** Review rows -> { classes, problems }. Strict: every row must be complete (nothing is guessed). */
 export function reviewToClasses(rows) {
   const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return { classes: [], problems: ['Add at least one class, or use Remove schedule.'] };
+  if (!list.length) return { classes: [], problems: ['Add at least one class, or Cancel and use Remove schedule.'] };
   const problems = [];
   list.forEach((r, i) => {
     const n = `Row ${i + 1}`;

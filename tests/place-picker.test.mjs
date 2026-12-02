@@ -133,3 +133,14 @@ test('lookUpCity: a failed Claude call is not cached, so picking again asks agai
   await lookUpCity(' faro ', { currency: 'USD' }, sample);
   assert.equal(calls, 2, 'a good answer is cached');
 });
+
+import { withTimeout, lookUpCity } from '../src/ui/place-picker.js';
+test('withTimeout falls back when the promise stays pending', async () => {
+  assert.equal(await withTimeout(new Promise(() => {}), 10, 'fb'), 'fb');
+  assert.equal(await withTimeout(Promise.resolve('ok'), 50, 'fb'), 'ok');
+});
+test('lookUpCity resolves name-only when Claude never answers', async () => {
+  const sample = { json: () => new Promise(() => {}) };
+  const p = await lookUpCity('Hangtown', { currency: 'AUD' }, sample, 10);
+  assert.equal(p.name, 'Hangtown');
+});
