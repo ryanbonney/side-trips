@@ -96,3 +96,11 @@ test('null airport skips flights; empty city skips Rome2Rio; city is encoded', (
   assert.equal(find(nocity, 'Rome2Rio'), undefined);
   assert.ok(find(nocity, 'Skyscanner'));
 });
+
+test('a typed city with no iata or ground still gets Google Flights and Rome2Rio from a known origin', () => {
+  const dest = { name: 'Hangtown', region: 'CA', searchName: 'Hangtown, California' };
+  const links = buildLinks({ ...args(dest), origin: { airport: 'BOS', city: 'Boston' }, sydney: false });
+  assert.equal(u(links, 'Google Flights').searchParams.get('q'), 'Flights from BOS to Hangtown on 2027-03-20 through 2027-03-29');
+  assert.ok(find(links, 'Rome2Rio'));
+  assert.equal(find(buildLinks({ ...args(dest), origin: { airport: null, city: '' }, sydney: false }), 'Google Flights'), undefined);
+});

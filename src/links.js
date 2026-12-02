@@ -27,6 +27,12 @@ export function buildLinks({ dest, start, end, travellers, origin = { airport: '
     add('Skyscanner', 'flights', sky.toString());
   }
 
+  if (!dest.iata && !dest.ground && from) {
+    add('Google Flights', 'flights', make('https://www.google.com', '/travel/flights', {
+      q: `Flights from ${from} to ${city} on ${start} through ${end}`,
+    }));
+  }
+
   add('Airbnb', 'stays', make(sydney ? 'https://www.airbnb.com.au' : 'https://www.airbnb.com', `/s/${encodeURIComponent(dest.searchName.replace(/,\s*/g, '--'))}/homes`, {
     checkin: start, checkout: end, adults: travellers,
   }));
@@ -45,7 +51,7 @@ export function buildLinks({ dest, start, end, travellers, origin = { airport: '
   if (sydney && (dest.ground === 'train' || dest.ground === 'bus')) {
     add('Transport NSW', 'ground', 'https://transportnsw.info/trip');
   }
-  if ((dest.iata || dest.ground) && fromCity) {
+  if (fromCity) {
     add('Rome2Rio', 'ground', new URL(`/map/${encodeURIComponent(fromCity)}/${encodeURIComponent(city)}`, 'https://www.rome2rio.com').toString());
   }
   return links;

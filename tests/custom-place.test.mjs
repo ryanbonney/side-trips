@@ -95,12 +95,12 @@ test('budgetSummary with no bands gives the exact no-estimate text', () => {
   assert.equal(b.rows.length, 5);
 });
 
-test('buildLinks with a name-only custom place gives stays and activities, no flights', () => {
+test('buildLinks with a name-only custom place gives stays, activities and a Google Flights search only (no Skyscanner)', () => {
   const links = buildLinks({ dest: nameOnly, start: '2027-03-20', end: '2027-03-23', travellers: 2, origin: { airport: 'BOS', city: 'Boston' }, sydney: false });
   const cats = new Set(links.map((l) => l.category));
   assert.ok(cats.has('stays'));
   assert.ok(cats.has('activities'));
-  assert.ok(!cats.has('flights'));
+  assert.deepEqual(links.filter((l) => l.category === 'flights').map((l) => l.site), ['Google Flights']);
   for (const l of links) assert.match(l.url, /^https:\/\//);
 });
 
