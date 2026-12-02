@@ -203,3 +203,34 @@ test('useAlt to a listed place clears the custom place with an update only', asy
   assert.equal(s.get().trips.t1.place, null);
   s.unsub();
 });
+
+test('an ordinary update on a trip with no place field never writes place', async () => {
+  const s = await setup('u1');
+  const id = await s.store.addTrip({ destId: 'melbourne' });
+  assert.equal('place' in s.get().trips[id], false);
+  s.ctl.writes.length = 0;
+  await s.store.updateTrip(id, { status: 'planned' });
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id}`, data: { status: 'planned' } }]);
+  s.ctl.remoteSet('trips/t9', trip());
+  s.ctl.writes.length = 0;
+  await s.store.updateTrip('t9', { status: 'planned' });
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: 'trips/t9', data: { status: 'planned' } }]);
+  s.unsub();
+});
+
+test('fromCityAnswer trims spaced input and always returns a valid place', () => {
+  const junkSpaced = { region: '  Lisbon District  ', searchName: '  Lisbon, Portugal  ' };
+  const a = fromCityAnswer(junkSpaced, '  Lisbon  ', 'USD');
+  assert.deepEqual(a, { name: 'Lisbon', region: 'Lisbon District', searchName: 'Lisbon, Portugal' });
+  assert.equal(validateCustomPlace(a).ok, true);
+  const f = fromCityAnswer(answer({ region: '  Lisbon District  ', searchName: '  Lisbon, Portugal  ' }), '  Lisbon  ', 'USD');
+  assert.equal(f.name, 'Lisbon');
+  assert.equal(f.region, 'Lisbon District');
+  assert.equal(f.searchName, 'Lisbon, Portugal');
+  assert.ok(f.bands);
+  assert.equal(validateCustomPlace(f).ok, true);
+  for (const obj of [null, 'junk', { region: '   ', searchName: '   ' }, { region: 5, searchName: ['x'] }, answer({ travelMins: 'abc' })]) {
+    const r = fromCityAnswer(obj, '  Lisbon  ', 'USD');
+    assert.equal(validateCustomPlace(r).ok, true, JSON.stringify(obj));
+  }
+});
