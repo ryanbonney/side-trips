@@ -33,6 +33,7 @@ test('DB_RULES is the exact rules array', () => {
     { path: 'destinations', read: 'view', write: 'owner' },
     { path: 'alts', read: 'view', write: 'owner' }, { path: 'alts/{self}', read: 'view', write: 'interact' },
     { path: 'backs', read: 'view', write: 'owner' }, { path: 'backs/{self}', read: 'view', write: 'interact' },
+    { path: 'schedules', read: 'view', write: 'owner' }, { path: 'schedules/{self}', read: 'view', write: 'interact' },
   ]);
 });
 
@@ -50,6 +51,7 @@ test('createStore(null, null) is read-only, rejects writes, delivers defaults on
     () => store.addTrip({ destId: 'melbourne' }), () => store.updateTrip('t1', { status: 'planned' }),
     () => store.saveDraft('t1', load('guide-draft')), () => store.requestResearch('t1'),
     () => store.updateSettings({ home: 'SYD' }), () => store.deleteTrip('t1'),
+    () => store.setSchedule({ classes: [], source: 'manual' }), () => store.removeSchedule(),
   ];
   for (const c of calls) await assert.rejects(c(), { message: 'read-only' });
   const seen = [];
@@ -57,7 +59,7 @@ test('createStore(null, null) is read-only, rejects writes, delivers defaults on
   await tick();
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].settings, DEFAULT_SETTINGS);
-  for (const k of ['members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs']) assert.deepEqual(seen[0][k], {});
+  for (const k of ['members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs', 'schedules']) assert.deepEqual(seen[0][k], {});
   unsub();
 });
 
@@ -74,9 +76,9 @@ test('watchAll subscribes once per collection and shares subscriptions', async (
   const b = store.watchAll(() => {});
   await tick();
   assert.deepEqual([...ctl.subscriptions].sort(),
-    ['alts', 'availability', 'backs', 'destinations', 'guides', 'members', 'research', 'settings', 'trips', 'votes']);
+    ['alts', 'availability', 'backs', 'destinations', 'guides', 'members', 'research', 'schedules', 'settings', 'trips', 'votes']);
   a();
-  assert.equal(ctl.listenerCount(), 10);
+  assert.equal(ctl.listenerCount(), 11);
   b();
   assert.equal(ctl.listenerCount(), 0);
 });
@@ -645,4 +647,38 @@ test('updateSettings checks breaks, dates and planner fields before writing', as
   await store.updateSettings({ builtInPlaces: true });
   assert.equal(w.get().settings.builtInPlaces, true);
   w.unsub();
+});
+
+test('setSchedule writes only schedules/<self>, validated, sorted, with updatedAt', async () => {
+  const { ctl, store } = setup('u1');
+  await store.setSchedule({ classes: [{ day: 'wed', start: '09:00', end: '10:00' }, { day: 'mon', start: '13:00', end: '15:00' }], source: 'ics' });
+  assert.deepEqual(ctl.writes.map((x) => x.path), ['schedules/u1']);
+  const body = ctl.docs.get('schedules/u1');
+  assert.deepEqual(body.classes, [{ day: 'mon', start: '13:00', end: '15:00' }, { day: 'wed', start: '09:00', end: '10:00' }]);
+  assert.equal(body.source, 'ics');
+  assert.match(body.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(Object.keys(body).sort(), ['classes', 'source', 'updatedAt']);
+  await assert.rejects(store.setSchedule({ classes: [{ day: 'mon', start: '10:00', end: '09:00' }], source: 'ics' }), TypeError);
+  await assert.rejects(store.setSchedule({ classes: [{ day: 'mon', start: '09:00', end: '10:00' }], source: 'pdf' }), TypeError);
+  await assert.rejects(store.setSchedule({ classes: [{ day: 'mon', start: '09:00', end: '10:00', room: 'K17' }], source: 'manual' }), TypeError);
+  assert.equal(ctl.writes.length, 1, 'invalid schedules write nothing');
+  await store.removeSchedule();
+  assert.deepEqual(ctl.writes.map((x) => [x.op, x.path]), [['set', 'schedules/u1'], ['delete', 'schedules/u1']]);
+  assert.equal(ctl.docs.has('schedules/u1'), false);
+});
+
+test('freeCountByDate uses each member schedule; overrides still win', () => {
+  const state = {
+    settings: DEFAULT_SETTINGS,
+    members: { a: {}, b: {}, c: {} },
+    schedules: {
+      a: { classes: [{ day: 'mon', start: '10:00', end: '12:00' }], source: 'ics' },
+      b: { classes: [{ day: 'mon', start: '10:00', end: '12:00' }], source: 'manual' },
+    },
+    availability: { b: { overrides: { '2027-03-05': 'busy' } } },
+  };
+  const counts = freeCountByDate(state, UNSW_2027, ['a', 'b', 'c']);
+  assert.equal(counts['2027-03-05'], 1, 'Fri: a free by timetable, b busy by override, c has no schedule');
+  assert.equal(counts['2027-03-01'], 0, 'Mon: classes and no schedule are all busy');
+  assert.equal(counts['2027-03-22'], 3, 'break Monday stays free');
 });

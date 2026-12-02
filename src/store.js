@@ -2,7 +2,8 @@
 // Suggests, never decides: nothing here writes on its own. Every write is one explicit method
 // call made by a user action. Watching never writes.
 // Guides are read-only from the page. Only the research writer (owner) fills them.
-import { UNSW_2027, DEFAULT_RANGE, daysIn, isFreeByDefault, nightsBetween } from './dates.js';
+import { UNSW_2027, DEFAULT_RANGE, daysIn, nightsBetween } from './dates.js';
+import { validateSchedule, cleanClasses, freeByDefault } from './schedule.js';
 import { validateGuide, TIERS } from './guide.js';
 import { normaliseAirport } from './config.js';
 import { validateDestination, makeDestId } from './places.js';
@@ -18,6 +19,7 @@ export const DB_RULES = [
   { path: 'destinations', read: 'view', write: 'owner' },
   { path: 'alts', read: 'view', write: 'owner' }, { path: 'alts/{self}', read: 'view', write: 'interact' },
   { path: 'backs', read: 'view', write: 'owner' }, { path: 'backs/{self}', read: 'view', write: 'interact' },
+  { path: 'schedules', read: 'view', write: 'owner' }, { path: 'schedules/{self}', read: 'view', write: 'interact' },
 ];
 
 // Defaults come from code constants. They are never written to the db as a seed.
@@ -25,7 +27,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: UNSW_2027, defaultTier: 'shoestring', home: 'SYD',
 });
 
-const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs'];
+const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs', 'schedules'];
 const SETTINGS_ID = 'main';
 const LOAD_TIMEOUT_MS = 10000;
 export const STATUSES = ['idea', 'planned', 'booked', 'done'];
@@ -136,22 +138,22 @@ function cleanSettingsPatch(patch) {
 function emptyState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
-    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {}, alts: {}, backs: {},
+    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {}, alts: {}, backs: {}, schedules: {},
   };
 }
 
 // members: an array of user ids, or a members Record (its keys are used). Defaults to
-// state.members. Free on a date = override 'free', or no override and isFreeByDefault.
+// state.members. Free on a date = override 'free', or no override and freeByDefault with that
+// member's class schedule (state.schedules[uid]); without a schedule that is isFreeByDefault.
 export function freeCountByDate(state, periods, members = state.members || {}) {
   const memberIds = Array.isArray(members) ? members : Object.keys(members || {});
   const s = state.settings || DEFAULT_SETTINGS;
   const out = {};
   for (const date of daysIn(s.start, s.end)) {
-    const byDefault = isFreeByDefault(date, periods);
     let n = 0;
     for (const uid of memberIds) {
       const o = state.availability?.[uid]?.overrides?.[date];
-      if (o === 'free' || (o === undefined && byDefault)) n += 1;
+      if (o === 'free' || (o === undefined && freeByDefault(date, periods, state.schedules?.[uid]))) n += 1;
     }
     out[date] = n;
   }
@@ -324,6 +326,16 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       await db.doc(`availability/${userId}`).set({ ...base, overrides });
     });
   });
+
+  // Writes only schedules/<self>: {classes, source, updatedAt}. Every value is validated first.
+  const setSchedule = guard(async ({ classes, source } = {}) => {
+    const { ok, errors } = validateSchedule({ classes, source });
+    if (!ok) throw new TypeError(errors.join('; '));
+    const body = { classes: cleanClasses(classes).classes, source, updatedAt: nowIso() };
+    return serial(`schedules/${userId}`, () => db.doc(`schedules/${userId}`).set(body));
+  });
+
+  const removeSchedule = guard(async () => serial(`schedules/${userId}`, () => db.doc(`schedules/${userId}`).delete()));
 
   const checkTripId = (tripId) => { if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required'); };
 
@@ -599,7 +611,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   return {
-    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, vote, suggestAlt, withdrawAlt, backAlt, useAlt, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, setSchedule, removeSchedule, vote, suggestAlt, withdrawAlt, backAlt, useAlt, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
     addDestination, updateDestination, hideDestination, deleteDestination,
   };
 }

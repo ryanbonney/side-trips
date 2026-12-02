@@ -4,7 +4,8 @@
 // "Plan a trip for these dates") and "Mark my days" (tap toggles my free/busy).
 // Suggests, never decides: the only write is setDay(), on a tap.
 import { el, clear } from './dom.js';
-import { DEFAULT_RANGE, UNSW_2027, daysIn, isFreeByDefault, periodsOn, nightsBetween } from '../dates.js';
+import { DEFAULT_RANGE, UNSW_2027, daysIn, periodsOn, nightsBetween } from '../dates.js';
+import { freeByDefault } from '../schedule.js';
 import { freeCountByDate } from '../store.js';
 import { byId } from '../destinations.js';
 import { myId, canJoin, joinCard } from './me.js';
@@ -129,7 +130,8 @@ export function render(root, state, store, ctx) {
   else if (!ui.couldMark) ui.mode = 'mine';
   ui.couldMark = canMark;
   const mine = state?.availability?.[uid]?.overrides || {};
-  const amFree = (d) => (mine[d] === 'free' || (mine[d] === undefined && isFreeByDefault(d, periods)));
+  const mySchedule = state?.schedules?.[uid];
+  const amFree = (d) => (mine[d] === 'free' || (mine[d] === undefined && freeByDefault(d, periods, mySchedule)));
 
   const rerender = () => { clear(root); render(root, state, store, ctx); };
   const marker = el('h2', {}, 'Calendar');
