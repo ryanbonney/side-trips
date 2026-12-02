@@ -42,11 +42,14 @@ export function exactPlace(places, text) {
 
 export const useLabel = (name) => `Use "${name}"`;
 
-/** The list under the box: matching places, then Use "<typed>" when nothing matches exactly. */
-export function pickerOptions(places, text) {
+/**
+ * The list under the box: matching places, then Use "<typed>" when nothing matches exactly.
+ * known (default: places) is every place in the planner, offered or not: naming one never offers a copy.
+ */
+export function pickerOptions(places, text, known = places) {
   const name = String(text ?? '').trim();
   const out = matchPlaces(places, name).map((place) => ({ kind: 'place', place }));
-  if (name && name.length <= NAME_MAX && !exactPlace(places, name)) out.push({ kind: 'custom', name, label: useLabel(name) });
+  if (name && name.length <= NAME_MAX && !exactPlace(places, name) && !exactPlace(known, name)) out.push({ kind: 'custom', name, label: useLabel(name) });
   return out;
 }
 
@@ -71,6 +74,14 @@ export function resolvePick(places, value) {
   return { error: `Pick a place from the list, or tap ${useLabel(text)}.` };
 }
 
+/** True when the text names the trip's own place (a planner place by name, or its typed-in city). */
+export function sameAsTripPlace(trip, text, places) {
+  const q = normName(text);
+  if (!q || !trip) return false;
+  if (trip.destId === CUSTOM_ID) return !!trip.place && normName(trip.place.name) === q;
+  return exactPlace(places, text)?.id === trip.destId;
+}
+
 /** One line about a typed city: "Fly to LIS · about 15h · roughly A$… for 3 nights", or the no-estimate line. */
 export function previewText(place, currency) {
   const nights = Number.isInteger(place?.minNights) ? place.minNights : 1;
@@ -86,17 +97,17 @@ export function previewText(place, currency) {
 
 // ---- The box ----
 
-// One Claude lookup per typed city name for this page load, shared by every re-render.
+// One Claude lookup per typed city name for this page load, shared by every re-render. A failed
+// call is not kept, so picking the city again asks again; it resolves name-only meanwhile.
 const lookups = new Map();
-function lookUp(name, config, sample) {
+export function lookUpCity(name, config, sample) {
   const key = normName(name);
+  const currency = config?.currency || 'AUD';
+  const nameOnly = () => fromCityAnswer(null, String(name).trim(), currency);
   if (!lookups.has(key)) {
-    const p = Promise.resolve()
+    lookups.set(key, Promise.resolve()
       .then(() => sample.json(buildCityPrompt(name, config)))
-      .then((ans) => fromCityAnswer(ans, name, config?.currency || 'AUD'), () => fromCityAnswer(null, name, config?.currency || 'AUD'))
-      .then((place) => place || fromCityAnswer(null, name, config?.currency || 'AUD'));
-    lookups.set(key, p);
-    p.catch(() => lookups.delete(key));
+      .then((ans) => fromCityAnswer(ans, String(name).trim(), currency) || nameOnly(), () => { lookups.delete(key); return nameOnly(); }));
   }
   return lookups.get(key);
 }
@@ -104,22 +115,23 @@ function lookUp(name, config, sample) {
 let seq = 0;
 
 /**
- * placePicker({ id, places, value, onChange, config, sample, placeholder, note }) -> element.
- * value = { text, destId, place, loading }. onChange(next, { settled }) after every change;
- * settled is true when an async lookup finished (redraw then). Typing never needs a redraw.
+ * placePicker({ id, places, known, value, onChange, config, sample, placeholder, note }) -> element.
+ * value = { text, destId, place, loading }. onChange(next) after every change, including when a
+ * lookup finishes (the box repaints its own preview, so callers just store the value; no redraw).
+ * known: every planner place (default places), so naming one that isn't offered never offers a copy.
  */
-export function placePicker({ id = `place-picker-${++seq}`, places, value, onChange, config, sample, placeholder = 'Type a city or pick a place', note = null }) {
+export function placePicker({ id = `place-picker-${++seq}`, places, known = places, value, onChange, config, sample, placeholder = 'Type a city or pick a place', note = null }) {
   let cur = { text: '', destId: '', place: null, loading: false, ...(value || {}) };
   let active = -1;
   let options = [];
   const listId = `${id}-list`;
   const input = el('input', {
-    type: 'text', id, value: cur.text, autocomplete: 'off', spellcheck: 'false', maxlength: '120', placeholder,
+    type: 'text', id, value: cur.text, autocomplete: 'off', spellcheck: 'false', maxlength: String(NAME_MAX), placeholder,
     role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': listId,
   });
-  const list = el('ul', { class: 'plain picker-list', id: listId, role: 'listbox', hidden: true });
+  const list = el('ul', { class: 'plain picker-list', id: listId, role: 'listbox', 'aria-label': 'Places', hidden: true });
   const preview = el('div', { class: 'picker-preview', 'aria-live': 'polite' });
-  const set = (next, meta = {}) => { cur = next; onChange?.(cur, meta); };
+  const set = (next) => { cur = next; onChange?.(cur); };
 
   const paintPreview = () => {
     clear(preview);
@@ -139,7 +151,7 @@ export function placePicker({ id = `place-picker-${++seq}`, places, value, onCha
     if (i >= 0 && list.children[i]) { input.setAttribute('aria-activedescendant', list.children[i].id); list.children[i].scrollIntoView?.({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
   };
   const open = () => {
-    options = pickerOptions(places, input.value);
+    options = pickerOptions(places, input.value, known);
     clear(list);
     options.forEach((o, i) => {
       const li = el('li', { role: 'option', id: `${listId}-${i}`, class: o.kind === 'custom' ? 'picker-option picker-use' : 'picker-option', 'aria-selected': 'false' },
@@ -154,9 +166,10 @@ export function placePicker({ id = `place-picker-${++seq}`, places, value, onCha
   };
 
   const watch = (name) => {
-    lookUp(name, config, sample).then((place) => {
+    lookUpCity(name, config, sample).then((place) => {
+      if (!input.isConnected) return; // a newer render's box owns the value now
       if (cur.destId !== CUSTOM_ID || normName(cur.text) !== normName(name)) return; // typed on since
-      set({ ...cur, place, loading: false }, { settled: true });
+      set({ ...cur, place, loading: false });
       paintPreview();
     });
   };

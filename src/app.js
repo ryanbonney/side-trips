@@ -201,14 +201,18 @@ export function boot() {
   // No auto-join: joining is a write, so it only happens when the person taps
   // "Join the group" (Calendar and Group views).
 
-  // Group forms keep focus: while someone is typing in the Group view, a shared-state change waits
-  // until focus leaves its form fields (and any tap in progress has finished), then redraws.
+  // Forms keep focus: while someone is typing in the Group view, or in a Where box on Ideas or a
+  // trip page, a shared-state change waits until focus leaves (and any tap in progress has finished),
+  // then redraws.
   let deferred = false;
   let pointerDown = false;
   const editingGroup = () => {
-    if (view.dataset.route !== 'group') return false;
+    const route = view.dataset.route;
     const a = document.activeElement;
-    return !!a && a !== document.body && view.contains(a) && !!a.closest('form, input, select, textarea');
+    if (!a || a === document.body || !view.contains(a)) return false;
+    if (route === 'group') return !!a.closest('form, input, select, textarea');
+    if (route === 'ideas' || route === 'trip') return !!a.closest('.picker');
+    return false;
   };
   const flushDeferred = () => {
     if (!deferred || editingGroup()) return;

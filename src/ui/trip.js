@@ -12,7 +12,7 @@ import { myId, owner, displayNames, airportOf } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
-  flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor, destinationFromCustom,
+  flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor, destinationFromCustom, pendingPlace,
 } from './trip-logic.js';
 import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
@@ -22,7 +22,8 @@ import { resolveTripPlace, CUSTOM_ID } from '../places.js';
 
 // Kept across re-renders: unsaved date inputs, and which trip is asking "Delete?".
 const edits = { tripId: null, start: '', end: '', baseStart: '', baseEnd: '' };
-const ui = { confirmDelete: null, flightsFrom: null, addPlace: null }; // addPlace: { tripId, asking, busy, error, newId } // flightsFrom: { tripId, airport } picked in "Flights from"
+// addPlace: { tripId, key, asking, busy, error, newId, justAdded }; justAdded = { tripId, newId, place } after a successful add.
+const ui = { confirmDelete: null, flightsFrom: null, addPlace: null }; // flightsFrom: { tripId, airport } picked in "Flights from"
 // Dev-only fixture (#trip/demo?fixture=1 on localhost).
 const fixture = { state: 'idle', guide: null };
 
@@ -200,8 +201,10 @@ function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
 function addPlaceCard(id, dest, store, ctx, rerender) {
   const body = destinationFromCustom(dest, ctx.config?.currency);
   if (!body) return null;
-  const s = ui.addPlace?.tripId === id ? ui.addPlace : (ui.addPlace = { tripId: id, asking: false, busy: false, error: null, newId: null });
-  const go = (ev) => {
+  // Keyed on the trip and its place, so a retry never reuses an id added for a different city.
+  const key = `${id}|${dest.searchName}`;
+  const s = ui.addPlace?.key === key ? ui.addPlace : (ui.addPlace = { tripId: id, key, asking: false, busy: false, error: null, newId: null, justAdded: null });
+  const addNow = (ev) => {
     ev.currentTarget.disabled = true;
     s.busy = true; s.error = null;
     Promise.resolve()
@@ -209,7 +212,7 @@ function addPlaceCard(id, dest, store, ctx, rerender) {
         if (!s.newId) s.newId = await store.addDestination(body);
         await store.updateTrip(id, { destId: s.newId, place: null });
       })
-      .then(() => { toast(`${dest.name} added to places.`); ui.addPlace = null; })
+      .then(() => { toast(`${dest.name} added to places.`); s.asking = false; s.justAdded = { tripId: id, newId: s.newId, place: dest }; })
       .catch((e) => {
         s.error = s.newId ? `${dest.name} was added to places, but this trip still uses its own copy. Tap Try again.` : `Couldn’t add ${dest.name} to places. Try again.`;
         if (e && e.code) ctx.reportError(e);
@@ -221,7 +224,7 @@ function addPlaceCard(id, dest, store, ctx, rerender) {
     s.asking
       ? [el('p', {}, `Add ${dest.name} to the planner’s places? Everyone can then pick it, and Find can rank it.`),
         el('div', { class: 'row' },
-          el('button', { type: 'button', class: 'primary', disabled: s.busy, onclick: go }, s.error && s.newId ? 'Try again' : 'Add'),
+          el('button', { type: 'button', class: 'primary', disabled: s.busy, onclick: addNow }, s.error && s.newId ? 'Try again' : 'Add'),
           el('button', { type: 'button', disabled: s.busy, onclick: () => { s.asking = false; s.error = null; rerender(); } }, 'Cancel'))]
       : [el('p', { class: 'muted small' }, 'This city is only on this trip.'),
         el('button', { type: 'button', onclick: () => { s.asking = true; rerender(); } }, 'Add to places')],
@@ -230,7 +233,10 @@ function addPlaceCard(id, dest, store, ctx, rerender) {
 
 /** One trip. `override` (dev fixture only) shows a guide without the validity gate. */
 function tripPage(root, { id, trip, state, store, ctx, rerender, override = null }) {
-  const dest = resolveTripPlace(trip, ctx.placeById);
+  // Right after Add to places, show the copied place until the new destination arrives.
+  const pend = pendingPlace(id, trip, ui.addPlace?.justAdded, ctx.placeById);
+  if (!pend.keep && ui.addPlace?.justAdded) ui.addPlace = null;
+  const dest = resolveTripPlace(trip, ctx.placeById) || pend.place;
   if (!dest) { root.append(el('h2', {}, 'Trip'), el('p', { class: 'muted' }, 'This trip’s destination isn’t on the list.')); return; }
   const idInfo = myId(ctx.user);
   const ownerInfo = owner(ctx.user);

@@ -7,7 +7,7 @@ import { displayNames } from './me.js';
 import {
   altsFor, altProposal, altBackerIds, canUseAlt, checkAlt, useAltError, backAltError, altPlaceUsable, myVote, NOTE_MAX,
 } from './trip-logic.js';
-import { placePicker, resolvePick } from './place-picker.js';
+import { placePicker, resolvePick, sameAsTripPlace } from './place-picker.js';
 import { CUSTOM_ID, validateCustomPlace } from '../places.js';
 
 // Kept across re-renders: the open form and its unsaved values, and which alternative is asking to switch.
@@ -61,10 +61,10 @@ export function altFormCard(tripId, trip, state, store, ctx, uid, rerender) {
   const isStale = () => !!form.where.saved && form.where.destId !== CUSTOM_ID && !offered.some((p) => p.id === form.where.destId);
   const stale = isStale();
   const place = placePicker({
-    id: 'alt-place', places: offered, value: form.where, config: ctx.config, sample: ctx.sample,
+    id: 'alt-place', places: offered, known: ctx.places || [], value: form.where, config: ctx.config, sample: ctx.sample,
     placeholder: 'Same place, or type a city',
     note: stale ? `${placeName(ctx, form.where.destId) || 'Your saved place'} is no longer offered.` : 'Leave blank to keep the same place.',
-    onChange: (v, { settled } = {}) => { form.where = v; if (settled) rerender(); },
+    onChange: (v) => { form.where = v; },
   });
   const note = el('textarea', { id: 'alt-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'e.g. cheap flights that weekend' });
   note.value = form.note;
@@ -103,6 +103,11 @@ export function altFormCard(tripId, trip, state, store, ctx, uid, rerender) {
     sync();
     clear(errBox);
     // A saved but no-longer-offered place is kept as is while its box is untouched.
+    // Naming the trip's own place (or a typed copy of it) isn't another place.
+    if (!isStale() && sameAsTripPlace(trip, form.where.text, ctx.places)) {
+      errBox.append(inlineError('That’s already this trip’s place. Leave Where blank to keep it, or pick another place.'));
+      return;
+    }
     const pick = isStale() ? { destId: form.where.destId, place: null } : resolvePick(offered, form.where);
     const problem = pick.error || checkAlt({ ...form, destId: pick.empty ? null : pick.destId });
     if (problem) { errBox.append(inlineError(problem)); return; }

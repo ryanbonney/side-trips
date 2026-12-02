@@ -93,3 +93,43 @@ test('destinationFromCustom: only a typed city with full estimates becomes a pla
   const { bands, ...noBands } = full;
   assert.equal(destinationFromCustom(noBands, 'USD'), null);
 });
+
+test('pickerOptions: no Use "<typed>" when the text names any known place, even one not offered', () => {
+  const offered = places.filter((p) => p.id !== 'portland-1');
+  assert.ok(pickerOptions(offered, 'Portland', places).every((o) => o.kind !== 'custom'));
+  assert.ok(pickerOptions(offered, 'Lisbon', places).some((o) => o.kind === 'custom'));
+});
+
+test('sameAsTripPlace: the trip\'s own place, by planner name or typed-city name', async () => {
+  const { sameAsTripPlace } = await import('../src/ui/place-picker.js');
+  assert.equal(sameAsTripPlace({ destId: 'portland-1' }, ' portland ', places), true);
+  assert.equal(sameAsTripPlace({ destId: 'portland-1' }, 'Newport', places), false);
+  assert.equal(sameAsTripPlace({ destId: 'custom', place: { name: 'Lisbon', region: '', searchName: 'Lisbon' } }, 'LISBON', places), true);
+  assert.equal(sameAsTripPlace({ destId: 'custom', place: { name: 'Lisbon', region: '', searchName: 'Lisbon' } }, 'Porto', places), false);
+  assert.equal(sameAsTripPlace({ destId: 'portland-1' }, '', places), false);
+});
+
+test('pendingPlace: right after Add to places, the copied place stands in until placeById knows the new id', async () => {
+  const { pendingPlace } = await import('../src/ui/trip-logic.js');
+  const lis = { name: 'Lisbon', region: 'R', searchName: 'Lisbon' };
+  const just = { tripId: 't1', newId: 'lisbon-ab12', place: lis };
+  const none = () => undefined;
+  assert.deepEqual(pendingPlace('t1', { destId: 'lisbon-ab12' }, just, none), { place: lis, keep: true });
+  assert.deepEqual(pendingPlace('t1', { destId: 'lisbon-ab12' }, just, (x) => (x === 'lisbon-ab12' ? lis : undefined)), { place: null, keep: false });
+  assert.deepEqual(pendingPlace('t2', { destId: 'lisbon-ab12' }, just, none), { place: null, keep: true });
+  assert.deepEqual(pendingPlace('t1', { destId: 'custom' }, just, none), { place: null, keep: true });
+  assert.deepEqual(pendingPlace('t1', { destId: 'x' }, null, none), { place: null, keep: false });
+});
+
+test('lookUpCity: a failed Claude call is not cached, so picking again asks again', async () => {
+  const { lookUpCity } = await import('../src/ui/place-picker.js');
+  let calls = 0;
+  const sample = { json: async () => { calls += 1; if (calls === 1) throw new Error('down'); return { region: 'X' }; } };
+  const a = await lookUpCity('Faro', { currency: 'USD' }, sample);
+  assert.deepEqual(a, { name: 'Faro', region: '', searchName: 'Faro' });
+  const b = await lookUpCity('Faro', { currency: 'USD' }, sample);
+  assert.equal(calls, 2);
+  assert.equal(b.region, 'X');
+  await lookUpCity(' faro ', { currency: 'USD' }, sample);
+  assert.equal(calls, 2, 'a good answer is cached');
+});

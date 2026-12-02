@@ -361,6 +361,17 @@ export function altPlaceUsable(alt, places) {
   return Array.isArray(places) && places.some((p) => p && p.id === alt.destId);
 }
 
+/**
+ * Right after Add to places the trip points at the new id before placeById knows it. justAdded =
+ * { tripId, newId, place }. Returns the copied place to show meanwhile (or null), and whether to keep justAdded.
+ */
+export function pendingPlace(tripId, trip, justAdded, placeById) {
+  if (!justAdded) return { place: null, keep: false };
+  if (justAdded.tripId !== tripId || trip?.destId !== justAdded.newId) return { place: null, keep: true };
+  if (typeof placeById === 'function' && placeById(justAdded.newId)) return { place: null, keep: false };
+  return { place: justAdded.place, keep: true };
+}
+
 /** A typed-in city as a planner destination body for addDestination, or null unless it has full estimates. */
 export function destinationFromCustom(place, currency) {
   if (!validateCustomPlace(place).ok) return null;

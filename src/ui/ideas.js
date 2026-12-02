@@ -20,7 +20,7 @@ function addForm(store, ctx, rerender) {
   const places = ctx.places || [];
   const dest = placePicker({
     id: 'idea-dest', places, value: form.where, config: ctx.config, sample: ctx.sample,
-    onChange: (v, { settled } = {}) => { form.where = v; if (settled) rerender(); },
+    onChange: (v) => { form.where = v; },
   });
   const start = el('input', { type: 'date', id: 'idea-start', value: form.start });
   const end = el('input', { type: 'date', id: 'idea-end', value: form.end });
