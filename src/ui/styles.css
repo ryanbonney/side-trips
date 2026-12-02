@@ -393,3 +393,12 @@ label.place-pick { justify-content: flex-start; }
 .hidden-place .place-text { opacity: 0.7; }
 .place-actions { gap: 8px; }
 .suggestions { display: grid; gap: 8px; min-width: 0; }
+
+/* My class schedule (Group) */
+.schedule-review { display: grid; gap: 8px; min-width: 0; }
+.class-rows { display: grid; gap: 6px; }
+.class-row, .class-head {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto;
+  gap: 6px; align-items: center; min-width: 0;
+}
+.class-row select, .class-row input { width: 100%; min-width: 0; }

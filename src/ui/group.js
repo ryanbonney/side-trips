@@ -10,6 +10,7 @@ import { myId, owner, displayNames, canJoin, joinCard } from './me.js';
 import { TIERS } from '../store.js';
 import { BREAK_KINDS } from './setup.js';
 import { placesCard } from './group-places.js';
+import { scheduleCard } from './schedule-card.js';
 
 const TIER_LABEL = { shoestring: 'Shoestring', mid: 'Mid', comfort: 'Comfort' };
 const MAX_DAYS = 400;
@@ -393,7 +394,7 @@ export function render(root, state, store, ctx) {
   if (canJoin(state, ctx, uid)) root.append(joinCard(store, ctx, 'You’re not in the group yet. Join so friends can see when you’re free.'));
   root.append(membersCard(state, ctx, uid));
   const me = uid ? state?.members?.[uid] : null;
-  if (me && !ctx.viewOnly) root.append(myDetailsCard(me, store, ctx));
+  if (me && !ctx.viewOnly) root.append(myDetailsCard(me, store, ctx), scheduleCard(state, store, ctx, uid, rerender));
   const isOwner = ownerInfo.value === true;
   if (!isOwner || ctx.viewOnly) { root.append(periodsReadOnly(state?.settings, ctx.config)); return; }
   if (state?.settings?.setupDone === true) {

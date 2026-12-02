@@ -29,8 +29,17 @@ function user(id, isOwner, name) {
 
 function sample() {
   const fn = async () => ({ text: '', truncated: false });
-  fn.json = async (prompt) => {
+  // Images on: the "Read a screenshot" path answers with a canned timetable (one bad row, one extra field).
+  fn.limits = async () => ({ maxPromptBytes: 262144, images: { maxCount: 1, maxInputBytes: 5 * 1024 * 1024, mediaTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] } });
+  fn.json = async (prompt, options) => {
     await new Promise((r) => setTimeout(r, 400));
+    if (options?.images) {
+      return [
+        { day: 'Mon', start: '9:00', end: '10:30' },
+        { day: 'thu', start: '13:00', end: '15:00', name: 'Chem 101' },
+        { day: 'fri', start: '11:00', end: '10:00' },
+      ];
+    }
     if (String(prompt).includes('drafting a trip guide')) {
       // The committed draft fixture (dates 2027-03-20..22), with one option priced from JFK.
       const g = await (await fetch('tests/fixtures/guide-draft.json')).json();
