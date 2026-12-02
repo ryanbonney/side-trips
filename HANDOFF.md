@@ -18,6 +18,8 @@ Hi! This is a small trip planner for you and your friends. You pick the dates ev
 
 Copies don't have the hourly researched guides that the original has. Instead, each trip gets a quick draft guide written by Claude when you ask, plus booking links for flights, stays and things to do. Prices are estimates, not quotes.
 
+Friends can also import their class timetable on the Group tab, and trips can be suggested to any city.
+
 ## Capabilities (exact settings)
 
 ```json
@@ -98,6 +100,16 @@ Copies don't have the hourly researched guides that the original has. Instead, e
         "path": "backs/{self}",
         "read": "view",
         "write": "interact"
+      },
+      {
+        "path": "schedules",
+        "read": "view",
+        "write": "owner"
+      },
+      {
+        "path": "schedules/{self}",
+        "read": "view",
+        "write": "interact"
       }
     ]
   },
@@ -106,6 +118,8 @@ Copies don't have the hourly researched guides that the original has. Instead, e
       "profile"
     ]
   },
-  "sample": {}
+  "sample": {
+    "images": true
+  }
 }
 ```
