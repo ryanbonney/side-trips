@@ -6,7 +6,7 @@
 // sample → validate → saveDraft, and no research request is ever written.
 import { el, toast } from './dom.js';
 import { buildDraftPrompt, validateGuide } from '../guide.js';
-import { hasDates, draftFits, researchButtonLabel, researchLabel, researchOpen } from './trip-logic.js';
+import { hasDates, draftFits, researchButtonLabel, researchLabel, researchOpen, researchModeFor } from './trip-logic.js';
 
 // sample error codes that mean "hide drafting for this view" (sample.d.ts).
 const HIDE_CODES = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
@@ -68,7 +68,15 @@ function quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender }) {
  * options ({ homeCity, currency, airports }). Null when there is nothing to show.
  */
 export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender, prompt = {} }) {
-  if (ctx.config?.researchEnabled !== true) return quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender });
+  if (researchModeFor(trip, ctx.config) === 'draft-only') {
+    const quick = quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender });
+    if (ctx.config?.researchEnabled === true && trip?.destId === 'custom') {
+      const note = el('p', { class: 'muted small' }, 'Researched guides work for planner places. The owner can use Add to places first.');
+      if (quick) { quick.append(note); return quick; }
+      return el('div', { class: 'card research' }, note);
+    }
+    return quick;
+  }
   const label = researchLabel(request);
   const card = el('div', { class: 'card research' }, el('h3', {}, 'Research'));
   if (label) {

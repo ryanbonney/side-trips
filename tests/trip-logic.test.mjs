@@ -233,3 +233,11 @@ test('altPlaceUsable: no place, or a place still offered', () => {
   assert.equal(altPlaceUsable({ destId: 'hidden-one' }, places), false);
   assert.equal(altPlaceUsable({ destId: 'a' }, undefined), false);
 });
+
+import { researchModeFor } from '../src/ui/trip-logic.js';
+test('researchModeFor: custom cities are draft-only, never researched', () => {
+  assert.equal(researchModeFor({ destId: 'custom' }, { researchEnabled: true }), 'draft-only');
+  assert.equal(researchModeFor({ destId: 'boston' }, { researchEnabled: true }), 'research');
+  assert.equal(researchModeFor({ destId: 'boston' }, { researchEnabled: false }), 'draft-only');
+  assert.equal(researchModeFor({ destId: 'boston' }, null), 'draft-only');
+});

@@ -201,6 +201,9 @@ export function researchLabel(request) {
   return RESEARCH_LABEL[request?.state] || null;
 }
 
+/** 'research' or 'draft-only'. Typed-in cities can't be researched (the writer can't resolve destId 'custom'). */
+export const researchModeFor = (trip, config) => (config?.researchEnabled === true && trip?.destId !== 'custom' ? 'research' : 'draft-only');
+
 export const researchOpen = (request) => request?.state === 'queued' || request?.state === 'researching';
 
 export const DELETE_BLOCKED = 'Research is running for this trip — try again once it finishes';
