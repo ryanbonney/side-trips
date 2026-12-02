@@ -53,6 +53,11 @@ test('custom place rejects bad shapes', () => {
   assert.equal(validateCustomPlace({ ...nameOnly, bands: { shoestring: band(1) } }).ok, false);
   assert.equal(validateCustomPlace({ ...nameOnly, searchName: 'y'.repeat(121) }).ok, false);
   assert.equal(validateCustomPlace({ ...nameOnly, evil: '<script>' }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, name: ' Lisbon' }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, region: 'Lisbon ' }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, searchName: 'Lisbon ' }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, travelMins: 90.5 }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, travelMins: 90 }).ok, true);
 });
 
 test('resolveTripPlace returns the custom place, else looks up destId', () => {
@@ -118,10 +123,10 @@ test('updateTrip: replacing the place drops old keys; place null removes it; lea
   await assert.rejects(s.store.updateTrip(id, { place: null }), TypeError, 'custom trips need a place');
   await s.store.updateTrip(id, { destId: 'melbourne' });
   assert.equal(s.get().trips[id].destId, 'melbourne');
-  assert.equal('place' in s.get().trips[id], false);
+  assert.equal(s.get().trips[id].place == null, true);
   const id2 = await s.store.addTrip({ destId: 'custom', place: full });
   await s.store.updateTrip(id2, { destId: 'lisbon-ab12', place: null });
-  assert.equal('place' in s.get().trips[id2], false);
+  assert.equal(s.get().trips[id2].place == null, true);
   assert.equal(s.get().trips[id2].status, 'idea');
   await assert.rejects(s.store.updateTrip(id2, { place: nameOnly }), TypeError, 'place only on custom trips');
   s.unsub();
@@ -138,10 +143,10 @@ test('suggestAlt stores a custom place and useAlt copies it', async () => {
   assert.deepEqual(s.get().trips.t1.place, nameOnly);
   // Back to a listed place: the custom place goes.
   await s.store.suggestAlt('t1', { destId: 'bali' });
-  assert.equal('place' in s.get().alts.u2.t1, false);
+  assert.equal(s.get().alts.u2.t1.place == null, true);
   await s.store.useAlt('t1', 'u2', (id) => id === 'bali');
   assert.equal(s.get().trips.t1.destId, 'bali');
-  assert.equal('place' in s.get().trips.t1, false);
+  assert.equal(s.get().trips.t1.place == null, true);
   s.unsub();
 });
 
@@ -169,4 +174,32 @@ test('altPlaceUsable accepts a valid custom alt place', async () => {
   const { altPlaceUsable } = await import('../src/ui/trip-logic.js');
   assert.equal(altPlaceUsable({ destId: 'custom', place: nameOnly }, []), true);
   assert.equal(altPlaceUsable({ destId: 'custom', place: {} }, []), false);
+});
+
+test('removing a place writes only place: null, never the whole trip', async () => {
+  const s = await setup('u1');
+  const id = await s.store.addTrip({ destId: 'custom', place: full });
+  s.ctl.writes.length = 0;
+  await s.store.updateTrip(id, { destId: 'melbourne' });
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id}`, data: { destId: 'melbourne', place: null } }]);
+  const id2 = await s.store.addTrip({ destId: 'custom', place: full });
+  s.ctl.writes.length = 0;
+  await s.store.updateTrip(id2, { destId: 'lisbon-ab12', place: null });
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id2}`, data: { destId: 'lisbon-ab12', place: null } }]);
+  s.ctl.writes.length = 0;
+  await s.store.updateTrip(id2, { place: null });
+  assert.deepEqual(s.ctl.writes, [], 'already gone: no write');
+  assert.equal(s.ctl.writes.some((w) => w.op === 'set'), false);
+  s.unsub();
+});
+
+test('useAlt to a listed place clears the custom place with an update only', async () => {
+  const s = await setup('u2');
+  s.ctl.remoteSet('trips/t1', trip({ destId: 'custom', place: nameOnly }));
+  await s.store.suggestAlt('t1', { destId: 'bali' });
+  s.ctl.writes.length = 0;
+  await s.store.useAlt('t1', 'u2', (id) => id === 'bali');
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: 'trips/t1', data: { destId: 'bali', place: null } }]);
+  assert.equal(s.get().trips.t1.place, null);
+  s.unsub();
 });

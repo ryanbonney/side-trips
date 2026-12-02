@@ -474,20 +474,17 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       const base = await readDoc('trips', tripId);
       if (!base) throw new Error('no-such-trip');
       const next = { ...base, ...patch };
-      // place: null removes the field; moving off 'custom' drops the trip's own place.
-      if (next.place === null || (next.destId !== CUSTOM_ID && 'destId' in patch && !('place' in patch && patch.place != null))) delete next.place;
+      // A missing or null place counts as no place. Moving off 'custom' drops the trip's own place.
+      // Only ever update() the changed fields, so a teammate's concurrent edit isn't overwritten.
+      if (next.place == null || (next.destId !== CUSTOM_ID && 'destId' in patch && patch.place == null)) next.place = null;
       checkTripFields(next);
       if (next.place) next.place = cleanCustomPlace(next.place);
       const ref = db.doc(`trips/${tripId}`);
-      if ('place' in base && !('place' in next)) {
-        // update() can't delete a field, so write the whole (just re-read) trip without it.
-        if (!same(base, next)) await ref.set(next);
-        return;
-      }
-      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => k in patch && !same(base[k], v)));
+      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => (k in patch || (k === 'place' && v === null)) && !same(base[k], v)));
       if (!Object.keys(changed).length) return;
-      if ('place' in changed && 'place' in base) {
-        // update() merges nested objects, so clear the old place first (as saveDraft does).
+      if (changed.place && base.place != null) {
+        // update() merges nested objects, so clear the old place first (as saveDraft does). Trade-off:
+        // two writes, and readers may briefly see place: null (a custom trip then shows unresolved).
         await ref.update({ place: null });
       }
       await ref.update(changed);
