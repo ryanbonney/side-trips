@@ -56,6 +56,7 @@ function normaliseRow(r) {
 const order = (a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.start.localeCompare(b.start) || a.end.localeCompare(b.end);
 
 // Invalid rows are dropped and counted; duplicates merge; sorted by day then time; capped at 40.
+// Valid rows past the cap are counted in `capped` (present only when > 0), not in `dropped`.
 export function cleanClasses(rows) {
   if (!Array.isArray(rows)) return { classes: [], dropped: 0 };
   const seen = new Map();
@@ -66,7 +67,10 @@ export function cleanClasses(rows) {
     const key = `${row.day} ${row.start} ${row.end}`;
     if (!seen.has(key)) seen.set(key, row);
   }
-  return { classes: [...seen.values()].sort(order).slice(0, MAX_CLASSES), dropped };
+  const all = [...seen.values()].sort(order);
+  const out = { classes: all.slice(0, MAX_CLASSES), dropped };
+  if (all.length > MAX_CLASSES) out.capped = all.length - MAX_CLASSES;
+  return out;
 }
 
 // --- .ics ---
@@ -90,20 +94,25 @@ function parseLine(line) {
 }
 
 // Wall-clock date-time from an ICS value. UTC ('Z') values are shown in the viewer's own zone.
-// Returns {y, mo, d, h, mi} or null (all-day dates and anything unreadable).
+// Returns {y, mo, d, h, mi, shift} or null (all-day dates and anything unreadable). shift is the
+// local date minus the written date in days (-1/0/+1; always 0 unless the value is UTC), so
+// BYDAY weekdays, which are written in UTC too, can be moved the same way.
 function readDateTime(prop) {
   if (!prop || prop.params.includes('VALUE=DATE')) return null;
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)$/.exec(prop.value);
   if (!m) return null;
   let [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
-  if (m[7] === 'Z') {
-    const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
-    [y, mo, d, h, mi] = [t.getFullYear(), t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes()];
-  }
   const check = new Date(Date.UTC(y, mo - 1, d));
   if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
-  return { y, mo, d, h, mi };
+  let shift = 0;
+  if (m[7] === 'Z') {
+    const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
+    const utcDay = Date.UTC(y, mo - 1, d);
+    [y, mo, d, h, mi] = [t.getFullYear(), t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes()];
+    shift = Math.round((Date.UTC(y, mo - 1, d) - utcDay) / 86400000);
+  }
+  return { y, mo, d, h, mi, shift };
 }
 
 const minsOf = (t) => Date.UTC(t.y, t.mo - 1, t.d, t.h, t.mi) / 60000;
@@ -137,7 +146,8 @@ function eventRows(props) {
   if (rule) {
     const parts = Object.fromEntries(rule.split(';').map((p) => p.split('=')));
     if ((parts.FREQ === 'WEEKLY' || parts.FREQ === 'DAILY') && parts.BYDAY) {
-      const byDay = parts.BYDAY.split(',').map((x) => ICS_DAYS[x.replace(/^[+-]?\d+/, '')]).filter(Boolean);
+      const byDay = parts.BYDAY.split(',').map((x) => ICS_DAYS[x.replace(/^[+-]?\d+/, '')]).filter(Boolean)
+        .map((day) => DAYS[(DAYS.indexOf(day) + start.shift + 7) % 7]);
       if (byDay.length) days = byDay;
     }
   }

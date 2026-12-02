@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { DAYS, validateSchedule, cleanClasses, parseIcs, scheduleSummary, freeByDefault } from '../src/schedule.js';
 import { UNSW_2027, daysIn, isFreeByDefault } from '../src/dates.js';
 
@@ -57,6 +58,8 @@ test('parseIcs: 300 events are capped at 40 classes', () => {
   }
   const out = parseIcs(ics(...events));
   assert.equal(out.classes.length, 40);
+  assert.equal(out.capped, 260, 'rows past the cap are counted, not dropped');
+  assert.equal(out.dropped, 0);
   assert.equal(validateSchedule({ classes: out.classes, source: 'ics' }).ok, true);
 });
 
@@ -144,4 +147,29 @@ test('freeByDefault without a schedule equals isFreeByDefault', () => {
     assert.equal(freeByDefault(d, UNSW_2027, undefined), isFreeByDefault(d, UNSW_2027), d);
     assert.equal(freeByDefault(d, UNSW_2027, null), isFreeByDefault(d, UNSW_2027), d);
   }
+});
+
+test('parseIcs: UTC times move to the local day, and BYDAY moves with them', () => {
+  const code = `
+    const { parseIcs } = await import(${JSON.stringify(new URL('../src/schedule.js', import.meta.url).href)});
+    const text = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'DTSTART:20270214T220000Z', 'DTEND:20270214T230000Z',
+      'RRULE:FREQ=WEEKLY;BYDAY=SU,TU', 'END:VEVENT', 'BEGIN:VEVENT', 'DTSTART:20270215T010000Z',
+      'DTEND:20270215T020000Z', 'END:VEVENT', 'END:VCALENDAR'].join('\\r\\n');
+    process.stdout.write(JSON.stringify(parseIcs(text)));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: 'Australia/Sydney' }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  // Sydney is UTC+11 in February: Sun 22:00Z = Mon 09:00, Tue 22:00Z = Wed 09:00; Mon 01:00Z = Mon 12:00.
+  assert.deepEqual(JSON.parse(r.stdout).classes, [
+    { day: 'mon', start: '09:00', end: '10:00' },
+    { day: 'mon', start: '12:00', end: '13:00' },
+    { day: 'wed', start: '09:00', end: '10:00' },
+  ]);
+});
+
+test('cleanClasses counts rows cut by the 40 cap as capped', () => {
+  const rows = Array.from({ length: 45 }, (_, i) => ({ day: DAYS[i % 5], start: `${String(6 + Math.floor(i / 5)).padStart(2, '0')}:00`, end: '23:00' }));
+  const out = cleanClasses(rows);
+  assert.equal(out.classes.length, 40);
+  assert.equal(out.capped, 5);
+  assert.equal(out.dropped, 0);
 });
