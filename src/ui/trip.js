@@ -12,16 +12,17 @@ import { myId, owner, displayNames, airportOf } from './me.js';
 import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
-  flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor,
+  flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor, destinationFromCustom,
 } from './trip-logic.js';
 import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
 import { renderGuide } from './trip-guide.js';
 import { researchCard } from './trip-research.js';
+import { resolveTripPlace, CUSTOM_ID } from '../places.js';
 
 // Kept across re-renders: unsaved date inputs, and which trip is asking "Delete?".
 const edits = { tripId: null, start: '', end: '', baseStart: '', baseEnd: '' };
-const ui = { confirmDelete: null, flightsFrom: null }; // flightsFrom: { tripId, airport } picked in "Flights from"
+const ui = { confirmDelete: null, flightsFrom: null, addPlace: null }; // addPlace: { tripId, asking, busy, error, newId } // flightsFrom: { tripId, airport } picked in "Flights from"
 // Dev-only fixture (#trip/demo?fixture=1 on localhost).
 const fixture = { state: 'idle', guide: null };
 
@@ -193,9 +194,43 @@ function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
       }, 'Delete trip')));
 }
 
+// Owner only: copy a typed-in city with full estimates into the planner's places, then point this
+// trip at the new place, both on the same confirmed tap. If the second write fails, retrying only
+// repeats that write (newId is kept), so the place is never added twice.
+function addPlaceCard(id, dest, store, ctx, rerender) {
+  const body = destinationFromCustom(dest, ctx.config?.currency);
+  if (!body) return null;
+  const s = ui.addPlace?.tripId === id ? ui.addPlace : (ui.addPlace = { tripId: id, asking: false, busy: false, error: null, newId: null });
+  const go = (ev) => {
+    ev.currentTarget.disabled = true;
+    s.busy = true; s.error = null;
+    Promise.resolve()
+      .then(async () => {
+        if (!s.newId) s.newId = await store.addDestination(body);
+        await store.updateTrip(id, { destId: s.newId, place: null });
+      })
+      .then(() => { toast(`${dest.name} added to places.`); ui.addPlace = null; })
+      .catch((e) => {
+        s.error = s.newId ? `${dest.name} was added to places, but this trip still uses its own copy. Tap Try again.` : `Couldn’t add ${dest.name} to places. Try again.`;
+        if (e && e.code) ctx.reportError(e);
+      })
+      .finally(() => { s.busy = false; rerender(); });
+  };
+  return el('div', { class: 'card add-place' },
+    el('h3', {}, 'Planner places'),
+    s.asking
+      ? [el('p', {}, `Add ${dest.name} to the planner’s places? Everyone can then pick it, and Find can rank it.`),
+        el('div', { class: 'row' },
+          el('button', { type: 'button', class: 'primary', disabled: s.busy, onclick: go }, s.error && s.newId ? 'Try again' : 'Add'),
+          el('button', { type: 'button', disabled: s.busy, onclick: () => { s.asking = false; s.error = null; rerender(); } }, 'Cancel'))]
+      : [el('p', { class: 'muted small' }, 'This city is only on this trip.'),
+        el('button', { type: 'button', onclick: () => { s.asking = true; rerender(); } }, 'Add to places')],
+    s.error ? inlineError(s.error) : null);
+}
+
 /** One trip. `override` (dev fixture only) shows a guide without the validity gate. */
 function tripPage(root, { id, trip, state, store, ctx, rerender, override = null }) {
-  const dest = ctx.placeById(trip.destId);
+  const dest = resolveTripPlace(trip, ctx.placeById);
   if (!dest) { root.append(el('h2', {}, 'Trip'), el('p', { class: 'muted' }, 'This trip’s destination isn’t on the list.')); return; }
   const idInfo = myId(ctx.user);
   const ownerInfo = owner(ctx.user);
@@ -217,7 +252,8 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
     el('div', { class: 'trip-head' },
       el('button', { type: 'button', class: 'linkish small', onclick: go(ctx, '#trips') }, '← All trips'),
       el('h2', {}, dest.name, ' ', statusBadge(trip)),
-      el('p', { class: 'muted' }, `${dest.region} · ${datesText(trip)}`),
+      el('p', { class: 'muted' }, [dest.region, datesText(trip)].filter(Boolean).join(' · ')),
+      trip.destId === CUSTOM_ID ? el('p', { class: 'muted small' }, 'A typed-in city, not on the planner’s places list.') : null,
       suggester ? el('p', { class: 'small' }, 'Suggested by ', suggester) : null,
       note ? el('p', { class: 'trip-note' }, note) : null),
     voteRow(id, state, store, ctx, uid, override ? {} : {
@@ -235,15 +271,23 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   // The budget follows unsaved date edits straight away, so people can compare before saving.
   const pending = edits.tripId === id && !checkDates(edits.start, edits.end) && edits.start && edits.end
     ? { start: edits.start, end: edits.end } : (hasDates(trip) ? { start: trip.start, end: trip.end } : null);
-  const nights = pending ? nightsBetween(pending.start, pending.end) : dest.minNights;
+  const nights = pending ? nightsBetween(pending.start, pending.end) : (Number.isInteger(dest.minNights) ? dest.minNights : 1);
   // The viewer's own numbers: getting there is priced from the planner's airport, so someone
   // flying from elsewhere sees the guide's option for their airport or "see flight links".
   const currency = config.currency || 'AUD';
-  root.append(budgetBox(budgetSummary({
+  const summary = budgetSummary({
     dest, tier: tierOf(trip), nights, travellers: Math.max(1, travellersOf(trip).length),
     draft, researched: override || researched,
     currency, viewerAirport: airportOf(uid ? members[uid] : null, config) || null, homeAirport: config.homeAirport || null, guide,
-  }), { estimatedNights: !pending }));
+  });
+  // A typed-in city without estimates (and no guide bands): just say so; booking links still work.
+  root.append(summary.noEstimate
+    ? el('div', { class: 'card budget', 'aria-live': 'polite' }, el('h3', {}, 'Budget per person'), el('p', { class: 'muted' }, summary.total))
+    : budgetBox(summary, { estimatedNights: !pending }));
+  if (!override && !ctx.viewOnly && ownerInfo.value === true && trip.destId === CUSTOM_ID) {
+    const card = addPlaceCard(id, dest, store, ctx, rerender);
+    if (card) root.append(card);
+  }
 
   root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx), linksCard(id, trip, dest, state, ctx, uid, rerender));
   if (!override) {

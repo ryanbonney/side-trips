@@ -1,27 +1,31 @@
 // Ideas: trips with status 'idea', most net votes first, plus "Suggest a trip" (a place, optional
 // dates and an optional note). Writes only on a tap: Suggest a trip (addTrip) and I'm down / Not down
 // (my own vote). "Suggest something else" opens that trip's page with its suggestion form.
-// Places come from ctx.places / ctx.placeById, so any planner's own list works.
+// Places come from ctx.places / ctx.placeById, so any planner's own list works; Where also takes any
+// typed city (a per-trip custom place), and trips resolve through resolveTripPlace (sortIdeas).
 import { el, clear, toast, inlineError } from './dom.js';
 import { myId, displayNames } from './me.js';
 import { sortIdeas, checkDates, TAGS, NOTE_MAX, voteSummary, altsFor } from './trip-logic.js';
 import { voteRow, datesText } from './trip-parts.js';
 import { openAltForm } from './trip-alts.js';
+import { placePicker, resolvePick } from './place-picker.js';
 
 // Unsaved form values survive the re-render that every shared-state change causes.
-const form = { destId: '', start: '', end: '', note: '', busy: false };
+// where = the Where box: { text, destId, place, loading } (a planner place, or a typed city).
+const blankWhere = () => ({ text: '', destId: '', place: null, loading: false });
+const form = { where: blankWhere(), start: '', end: '', note: '', busy: false };
 
 function addForm(store, ctx, rerender) {
   const errBox = el('div', {});
   const places = ctx.places || [];
-  const dest = el('select', { id: 'idea-dest', required: true },
-    el('option', { value: '', selected: !form.destId }, 'Pick a destination'),
-    places.map((d) => el('option', { value: d.id, selected: form.destId === d.id }, `${d.name} (${d.region})`)));
+  const dest = placePicker({
+    id: 'idea-dest', places, value: form.where, config: ctx.config, sample: ctx.sample,
+    onChange: (v, { settled } = {}) => { form.where = v; if (settled) rerender(); },
+  });
   const start = el('input', { type: 'date', id: 'idea-start', value: form.start });
   const end = el('input', { type: 'date', id: 'idea-end', value: form.end });
   const note = el('textarea', { id: 'idea-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'e.g. cheap flights that weekend' });
   note.value = form.note;
-  dest.addEventListener('change', () => { form.destId = dest.value; });
   for (const [input, key] of [[start, 'start'], [end, 'end'], [note, 'note']]) {
     input.addEventListener('input', () => { form[key] = input.value; });
     input.addEventListener('change', () => { form[key] = input.value; });
@@ -38,19 +42,20 @@ function addForm(store, ctx, rerender) {
   f.addEventListener('submit', (ev) => {
     ev.preventDefault();
     clear(errBox);
-    const d = places.find((p) => p.id === dest.value);
+    const pick = resolvePick(places, form.where);
+    const d = pick.dest;
     const text = note.value.trim();
-    const problem = !d ? 'Pick a destination.'
+    const problem = pick.empty ? 'Pick a destination.' : pick.error ? pick.error
       : checkDates(start.value, end.value) || (text.length > NOTE_MAX ? `Keep the note to ${NOTE_MAX} characters.` : null);
     if (problem) { errBox.append(inlineError(problem)); return; }
     const dated = !!(start.value && end.value);
     form.busy = true; add.disabled = true;
     Promise.resolve()
       .then(() => store.addTrip({
-        destId: d.id, start: dated ? start.value : null, end: dated ? end.value : null,
-        tags: (d.tags || []).filter((t) => TAGS.includes(t)), note: text || null,
+        destId: pick.destId, place: pick.place, start: dated ? start.value : null, end: dated ? end.value : null,
+        tags: (Array.isArray(d.tags) ? d.tags : []).filter((t) => TAGS.includes(t)), note: text || null,
       }))
-      .then(() => { form.destId = ''; form.start = ''; form.end = ''; form.note = ''; toast(`${d.name} suggested.`); })
+      .then(() => { form.where = blankWhere(); form.start = ''; form.end = ''; form.note = ''; toast(`${d.name} suggested.`); })
       .catch((e) => ctx.reportError(e))
       .finally(() => { form.busy = false; rerender(); });
   });
@@ -89,7 +94,7 @@ export function render(root, state, store, ctx) {
       el('div', { class: 'idea-head' },
         // el() only keeps http(s) hrefs, so in-page routes are buttons that navigate.
         el('button', { type: 'button', class: 'linkish idea-name', onclick: () => open(id) }, dest.name),
-        el('span', { class: 'muted small' }, `${dest.region} · ${datesText(trip)}`)),
+        el('span', { class: 'muted small' }, [dest.region, datesText(trip)].filter(Boolean).join(' · '))),
       who ? el('p', { class: 'small idea-by' }, 'Suggested by ', who) : null,
       note ? el('p', { class: 'small trip-note' }, note) : null,
       summary ? el('p', { class: 'muted small vote-summary' }, summary) : null,

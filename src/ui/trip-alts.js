@@ -7,9 +7,13 @@ import { displayNames } from './me.js';
 import {
   altsFor, altProposal, altBackerIds, canUseAlt, checkAlt, useAltError, backAltError, altPlaceUsable, myVote, NOTE_MAX,
 } from './trip-logic.js';
+import { placePicker, resolvePick } from './place-picker.js';
+import { CUSTOM_ID, validateCustomPlace } from '../places.js';
 
 // Kept across re-renders: the open form and its unsaved values, and which alternative is asking to switch.
-const form = { tripId: null, open: false, start: '', end: '', destId: '', note: '', busy: false };
+// where = the Where box: { text, destId, place, loading }; blank text means "same place".
+const blankWhere = () => ({ text: '', destId: '', place: null, loading: false });
+const form = { tripId: null, open: false, start: '', end: '', where: blankWhere(), note: '', busy: false };
 const ui = { confirm: null, error: null }; // confirm/error keys are `${tripId}:${author}`
 
 const placeName = (ctx, id) => (id ? ctx.placeById(id)?.name || null : null);
@@ -28,8 +32,18 @@ export function openAltForm(tripId, state, uid) {
   const mine = uid ? state?.alts?.[uid]?.[tripId] : null;
   Object.assign(form, {
     tripId, open: true, busy: false,
-    start: mine?.start || '', end: mine?.end || '', destId: mine?.destId || '', note: typeof mine?.note === 'string' ? mine.note : '',
+    start: mine?.start || '', end: mine?.end || '', where: savedWhere(mine), note: typeof mine?.note === 'string' ? mine.note : '',
   });
+}
+
+// My saved alternative's place as a Where value. A saved planner place keeps its id even when it has
+// since been hidden (saving then doesn't drop it); its name is filled in at render.
+function savedWhere(alt) {
+  if (alt?.destId === CUSTOM_ID && validateCustomPlace(alt.place).ok) return { text: alt.place.name, destId: CUSTOM_ID, place: alt.place, loading: false };
+  if (typeof alt?.destId === 'string' && alt.destId) {
+    return { text: '', destId: alt.destId, place: null, loading: false, saved: true };
+  }
+  return blankWhere();
 }
 
 export const altFormOpen = (tripId) => form.open && form.tripId === tripId;
@@ -42,21 +56,20 @@ export function altFormCard(tripId, trip, state, store, ctx, uid, rerender) {
   const start = el('input', { type: 'date', id: 'alt-start', value: form.start });
   const end = el('input', { type: 'date', id: 'alt-end', value: form.end, min: form.start || null });
   const offered = (ctx.places || []).filter((p) => p && p.id !== trip.destId);
-  // My saved place may since have been hidden: keep it selected (but not pickable) so saving doesn't drop it.
-  const stale = form.destId && !offered.some((p) => p.id === form.destId)
-    ? el('option', { value: form.destId, selected: true, disabled: true }, `${placeName(ctx, form.destId) || 'A place'} (no longer offered)`) : null;
-  const place = el('select', { id: 'alt-place' },
-    el('option', { value: '', selected: !form.destId }, 'Same place'),
-    stale,
-    offered.map((p) => el('option', { value: p.id, selected: form.destId === p.id }, `${p.name} (${p.region})`)));
+  // My saved place may since have been hidden: it stays as is (not pickable again) until the box is edited.
+  if (form.where.saved && !form.where.text) form.where = { ...form.where, text: placeName(ctx, form.where.destId) || '' };
+  const isStale = () => !!form.where.saved && form.where.destId !== CUSTOM_ID && !offered.some((p) => p.id === form.where.destId);
+  const stale = isStale();
+  const place = placePicker({
+    id: 'alt-place', places: offered, value: form.where, config: ctx.config, sample: ctx.sample,
+    placeholder: 'Same place, or type a city',
+    note: stale ? `${placeName(ctx, form.where.destId) || 'Your saved place'} is no longer offered.` : 'Leave blank to keep the same place.',
+    onChange: (v, { settled } = {}) => { form.where = v; if (settled) rerender(); },
+  });
   const note = el('textarea', { id: 'alt-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'e.g. cheap flights that weekend' });
   note.value = form.note;
-  // A disabled option reads as value '' even while selected, so a still-selected stale place is kept as is.
-  const sync = () => {
-    form.start = start.value; form.end = end.value; form.note = note.value;
-    form.destId = stale && stale.selected ? form.destId : place.value;
-  };
-  for (const input of [start, end, place, note]) { input.addEventListener('input', sync); input.addEventListener('change', sync); }
+  const sync = () => { form.start = start.value; form.end = end.value; form.note = note.value; };
+  for (const input of [start, end, note]) { input.addEventListener('input', sync); input.addEventListener('change', sync); }
   start.addEventListener('change', () => { end.min = start.value || ''; });
 
   const run = (work, done) => {
@@ -89,10 +102,13 @@ export function altFormCard(tripId, trip, state, store, ctx, uid, rerender) {
     ev.preventDefault();
     sync();
     clear(errBox);
-    const problem = checkAlt(form);
+    // A saved but no-longer-offered place is kept as is while its box is untouched.
+    const pick = isStale() ? { destId: form.where.destId, place: null } : resolvePick(offered, form.where);
+    const problem = pick.error || checkAlt({ ...form, destId: pick.empty ? null : pick.destId });
     if (problem) { errBox.append(inlineError(problem)); return; }
     const dated = !!(form.start && form.end);
-    const alt = { start: dated ? form.start : null, end: dated ? form.end : null, destId: form.destId || null, note: form.note.trim() };
+    const alt = { start: dated ? form.start : null, end: dated ? form.end : null, destId: pick.empty ? null : pick.destId, note: form.note.trim() };
+    if (alt.destId === CUSTOM_ID) alt.place = pick.place;
     run(async () => {
       await store.suggestAlt(tripId, alt);
       if (myVote(state?.votes, uid, tripId) !== 'alt') await store.vote(tripId, 'alt');

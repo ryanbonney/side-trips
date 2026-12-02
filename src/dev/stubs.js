@@ -46,6 +46,10 @@ function sample() {
       g.gettingThere = [{ ...g.gettingThere[0], from: 'JFK', priceRange: [150, 260] }, ...g.gettingThere.slice(1)];
       return g;
     }
+    if (String(prompt).includes('trip to the city named')) {
+      // One typed-in city: a full answer (the Where box preview), with a stray field that must be ignored.
+      return { ...place('Lisbon', 'Lisbon District', 'LIS', null, 900, [30, 60]), searchName: 'Lisbon, Portugal', extra: '<b>x</b>' };
+    }
     return [
       place('Portland', 'Maine', 'PWM', null, 150, [45, 80]),
       place('Cape Cod', 'Massachusetts', null, 'car', 140, [60, 110]),

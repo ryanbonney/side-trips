@@ -402,3 +402,17 @@ label.place-pick { justify-content: flex-start; }
   gap: 6px; align-items: center; min-width: 0;
 }
 .class-row select, .class-row input { width: 100%; min-width: 0; }
+
+/* Where box: type to search the planner's places, or Use "<typed>" for any city */
+.picker { position: relative; display: grid; gap: 4px; min-width: 0; }
+.picker input { width: 100%; min-width: 0; }
+.picker-list {
+  position: absolute; z-index: 5; top: calc(100% + 2px); left: 0; right: 0; margin: 0; padding: 4px 0;
+  max-height: 16rem; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+}
+.picker-list[hidden] { display: none; }
+.picker-option { padding: 10px 12px; min-height: 44px; display: flex; align-items: center; gap: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.picker-option[aria-selected="true"], .picker-option:hover { background: var(--accent-soft); }
+.picker-use { font-weight: 600; border-top: 1px solid var(--line); }
+.picker-preview p { margin: 0; overflow-wrap: anywhere; }

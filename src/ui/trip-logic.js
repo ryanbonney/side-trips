@@ -7,7 +7,7 @@ import { pickBands, validateGuide } from '../guide.js';
 import { isDate, shortDate } from './calendar.js';
 import { normaliseAirport } from '../config.js';
 import { TIERS, STATUSES } from '../store.js';
-import { TAGS, CUSTOM_ID, resolveTripPlace, validateCustomPlace } from '../places.js';
+import { TAGS, CUSTOM_ID, resolveTripPlace, validateCustomPlace, validateDestination } from '../places.js';
 
 // Allow-lists: anything used to build a class name or a label comes from these, never from data.
 export { TIERS, STATUSES };
@@ -359,4 +359,17 @@ export function altPlaceUsable(alt, places) {
   if (alt?.destId == null) return true;
   if (alt.destId === CUSTOM_ID) return validateCustomPlace(alt.place).ok;
   return Array.isArray(places) && places.some((p) => p && p.id === alt.destId);
+}
+
+/** A typed-in city as a planner destination body for addDestination, or null unless it has full estimates. */
+export function destinationFromCustom(place, currency) {
+  if (!validateCustomPlace(place).ok) return null;
+  const cur = typeof place.currency === 'string' ? place.currency : (typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : undefined);
+  const d = {
+    name: place.name, region: place.region, searchName: place.searchName,
+    iata: place.iata ?? null, ground: place.ground ?? null, travelMins: place.travelMins, minNights: place.minNights,
+    tags: Array.isArray(place.tags) ? [...place.tags] : [], bands: place.bands,
+  };
+  if (cur) d.currency = cur;
+  return validateDestination(d).ok ? JSON.parse(JSON.stringify(d)) : null;
 }
