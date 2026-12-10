@@ -81,3 +81,19 @@ export function subtitleFor(config, start, end) {
   if (a.m === b.m) return `${from} · ${up(a.m)} ${a.y}`;
   return `${from} · ${up(a.m)}–${up(b.m)} ${a.y}`;
 }
+
+const dm = (s) => { const p = ym(s); return p ? { d: String(Number(s.slice(8))), m: p.m.toUpperCase() } : null; };
+
+/**
+ * Header status line: subtitleFor(), then ' · 6 FRIENDS' when there are friends, then
+ * ' · YOU’RE FREE 26–29 MAR' for the next free stretch. '' with no home city.
+ */
+export function headerStatus({ config, start, end, friendCount, nextRun }) {
+  const base = subtitleFor(config, start, end);
+  if (!base) return '';
+  const parts = [base];
+  if (friendCount > 0) parts.push(`${friendCount} FRIEND${friendCount === 1 ? '' : 'S'}`);
+  const a = dm(nextRun?.start); const b = dm(nextRun?.end);
+  if (a && b) parts.push(`YOU’RE FREE ${a.m === b.m ? `${a.d}–${b.d} ${a.m}` : `${a.d} ${a.m}–${b.d} ${b.m}`}`);
+  return parts.join(' · ');
+}

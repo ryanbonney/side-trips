@@ -65,3 +65,14 @@ test('stretchFriendsText reads naturally with no or few friends', () => {
   assert.equal(stretchFriendsText(1, 4), '1 friend free the whole time');
   assert.equal(stretchFriendsText(3, 4), '3 friends free the whole time');
 });
+
+test('nextFreeRun finds my next 2+ day stretch from today', async () => {
+  const { nextFreeRun } = await import('../src/ui/calendar.js');
+  const state = {
+    settings: { start: '2027-03-01', end: '2027-03-31', periods: [] },
+    availability: { u1: { overrides: { '2027-03-06': 'busy', '2027-03-07': 'busy' } } },
+  };
+  // Weekends are free by default; the first weekend is marked busy, so the next stretch is 13–14 Mar.
+  assert.deepEqual(nextFreeRun(state, 'u1', '2027-03-02'), { start: '2027-03-13', end: '2027-03-14', days: 2 });
+  assert.equal(nextFreeRun(state, 'u1', '2027-04-02'), null);
+});

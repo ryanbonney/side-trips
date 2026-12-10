@@ -89,3 +89,14 @@ test('plannerConfig home coordinates', () => {
   assert.equal(plannerConfig({ setupDone: true, homeCity: 'Lisbon', homeLat: null, homeLng: null }).home, null);
   assert.deepEqual(plannerConfig({ home: 'SYD' }).home, { lat: -33.87, lng: 151.21 });
 });
+
+test('headerStatus adds friends and the next free stretch', async () => {
+  const { headerStatus } = await import('../src/config.js');
+  const config = { homeAirport: 'SYD', homeCity: 'Sydney' };
+  assert.equal(headerStatus({ config, start: '2027-01-05', end: '2027-05-30', friendCount: 6, nextRun: { start: '2027-03-26', end: '2027-03-29' } }),
+    'SYD · JAN–MAY 2027 · 6 FRIENDS · YOU’RE FREE 26–29 MAR');
+  assert.equal(headerStatus({ config, start: '2027-01-05', end: '2027-05-30', friendCount: 1, nextRun: { start: '2027-03-30', end: '2027-04-02' } }),
+    'SYD · JAN–MAY 2027 · 1 FRIEND · YOU’RE FREE 30 MAR–2 APR');
+  assert.equal(headerStatus({ config, start: '2027-01-05', end: '2027-05-30', friendCount: 0, nextRun: null }), 'SYD · JAN–MAY 2027');
+  assert.equal(headerStatus({ config: {}, start: '2027-01-05', end: '2027-05-30', friendCount: 3, nextRun: null }), '');
+});

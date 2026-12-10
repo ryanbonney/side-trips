@@ -135,6 +135,21 @@ function rangeText(a, b) {
   return a === b ? shortDate(a) : `${shortDate(a)} – ${shortDate(b)}`;
 }
 
+/** Is uid free on a date? Their override, else free by default (weekends, breaks, class-free days). */
+export function myFreeTest(state, periods, uid) {
+  const mine = state?.availability?.[uid]?.overrides || {};
+  const schedule = state?.schedules?.[uid];
+  return (d) => (mine[d] === 'free' || (mine[d] === undefined && freeByDefault(d, periods, schedule)));
+}
+
+/** The next run of 2+ free days for uid from today (local) to the end of the range, or null. */
+export function nextFreeRun(state, uid, today = localToday()) {
+  const { start, end, periods } = calendarSettings(state?.settings);
+  const from = today > start ? today : start;
+  if (from > end) return null;
+  return freeRuns(daysIn(from, end), myFreeTest(state, periods, uid)).find((r) => r.days >= 2) || null;
+}
+
 export function render(root, state, store, ctx) {
   const { start, end, periods } = calendarSettings(state?.settings);
   const members = state?.members || {};
@@ -154,9 +169,7 @@ export function render(root, state, store, ctx) {
   if (!canMark) ui.mode = 'pick';
   else if (!ui.couldMark) ui.mode = 'mine';
   ui.couldMark = canMark;
-  const mine = state?.availability?.[uid]?.overrides || {};
-  const mySchedule = state?.schedules?.[uid];
-  const amFree = (d) => (mine[d] === 'free' || (mine[d] === undefined && freeByDefault(d, periods, mySchedule)));
+  const amFree = myFreeTest(state, periods, uid);
   // Friends = the other members; the count on each day leaves the viewer out.
   const friendIds = memberIds.filter((id) => id !== uid);
   const friendCount = friendIds.length;

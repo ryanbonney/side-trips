@@ -20,6 +20,8 @@ Out of the box, a copy has no researched guides. Each trip gets a quick draft gu
 
 Friends can also import their class timetable on the Group tab, and trips can be suggested to any city.
 
+The Find tab shows a map of places around your home city, and every place gets a picture for its kind of trip (beach, city, food and so on). Places get a map pin when setup or Claude can find their position; places added before this version show without a pin.
+
 If you want researched guides (built from Reddit, reviews and travel blogs), the owner can set up the research job below. It's optional. The setup page asks which you want, and the owner can change it later under Group, Planner settings.
 
 ## Optional: researched guides
