@@ -6,8 +6,9 @@ test('legacy Sydney doc is done with Sydney defaults', () => {
   const c = plannerConfig({ home: 'SYD', start: '2027-01-01', end: '2027-05-31', periods: [] });
   assert.equal(c.setup, 'done');
   assert.equal(c.isSydney, true);
-  const { setup, isSydney, ...rest } = c;
+  const { setup, isSydney, home, ...rest } = c;
   assert.deepEqual(rest, SYDNEY_DEFAULTS);
+  assert.deepEqual(home, { lat: -33.87, lng: 151.21 });
 });
 
 test('missing or non-Sydney legacy doc needs setup', () => {
@@ -19,7 +20,7 @@ test('set-up non-Sydney planner', () => {
   const c = plannerConfig({ setupDone: true, plannerName: "Maya's Side Trips", homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD' });
   assert.deepEqual(c, {
     setup: 'done', plannerName: "Maya's Side Trips", ownerName: '', homeCity: 'Boston', homeAirport: 'BOS',
-    currency: 'USD', researchEnabled: false, isSydney: false,
+    currency: 'USD', researchEnabled: false, isSydney: false, home: null,
   });
 });
 
@@ -29,7 +30,7 @@ test('needed result is neutral, not Sydney', () => {
   for (const c of [plannerConfig(undefined), plannerConfig({ home: 'BOS' })]) {
     assert.deepEqual(c, {
       setup: 'needed', plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null,
-      currency: 'AUD', researchEnabled: false, isSydney: false,
+      currency: 'AUD', researchEnabled: false, isSydney: false, home: null,
     });
   }
 });
@@ -80,4 +81,11 @@ test('capsGate: loading until caps and state are known; no-db card when the db c
   assert.equal(capsGate(true, true, false), 'no-db');
   assert.equal(capsGate(true, true, true), null);
   assert.equal(NO_DB_MESSAGE, "This copy is missing its database, so it can't be set up. Ask Claude to republish side-trips.html with the capabilities in HANDOFF.md.");
+});
+
+test('plannerConfig home coordinates', () => {
+  assert.deepEqual(plannerConfig({ setupDone: true, homeCity: 'Lisbon', homeLat: 38.72, homeLng: -9.14 }).home, { lat: 38.72, lng: -9.14 });
+  assert.equal(plannerConfig({ setupDone: true, homeCity: 'Lisbon' }).home, null);
+  assert.equal(plannerConfig({ setupDone: true, homeCity: 'Lisbon', homeLat: null, homeLng: null }).home, null);
+  assert.deepEqual(plannerConfig({ home: 'SYD' }).home, { lat: -33.87, lng: 151.21 });
 });

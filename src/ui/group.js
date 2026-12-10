@@ -95,6 +95,8 @@ export function settingsChanges(form, saved) {
     if (!same) patch[k] = v;
   }
   if ('homeAirport' in patch) patch.home = homeAirport || '';
+  // A new home city makes the saved map centre wrong: clear it rather than look it up again.
+  if ('homeCity' in patch && (s.homeLat != null || s.homeLng != null)) { patch.homeLat = null; patch.homeLng = null; }
   return { patch, problems, homeChanged };
 }
 

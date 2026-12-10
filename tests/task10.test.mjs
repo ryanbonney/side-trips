@@ -131,3 +131,11 @@ test('settingsChanges: the research choice saves only when it changes', () => {
   assert.deepEqual(settingsChanges({ ...formOf(saved), researchEnabled: false }, { ...saved, researchEnabled: false }).patch, {});
   assert.deepEqual(settingsChanges({ ...formOf(saved), researchEnabled: false }, { ...saved, researchEnabled: true }).patch, { researchEnabled: false });
 });
+
+test('settingsChanges clears home coordinates only when the home city changes', () => {
+  const withHome = { ...saved, homeLat: 42.36, homeLng: -71.06 };
+  const moved = settingsChanges({ ...formOf(withHome), homeCity: 'Providence' }, withHome).patch;
+  assert.equal(moved.homeLat, null); assert.equal(moved.homeLng, null);
+  const renamed = settingsChanges({ ...formOf(withHome), plannerName: 'Trips' }, withHome).patch;
+  assert.equal('homeLat' in renamed, false);
+});

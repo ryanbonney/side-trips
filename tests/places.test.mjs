@@ -163,3 +163,43 @@ test('store rejects bad ids and oversize country', async () => {
     await assert.rejects(store.deleteDestination(bad), TypeError);
   }
 });
+
+// ---- Optional map coordinates ----
+import { cleanCoords } from '../src/places.js';
+
+test('cleanCoords keeps in-range number pairs only', () => {
+  assert.deepEqual(cleanCoords({ lat: -33.7, lng: 150.3 }), { lat: -33.7, lng: 150.3 });
+  assert.equal(cleanCoords({ lat: '-33.7', lng: 150.3 }), null);
+  assert.equal(cleanCoords({ lat: 151, lng: -33 }), null);
+  assert.equal(cleanCoords({ lat: 10 }), null);
+  assert.equal(cleanCoords({ lat: NaN, lng: 0 }), null);
+  assert.equal(cleanCoords(null), null);
+});
+
+test('a suggestion with bad coords still becomes a place, just without coords', () => {
+  const bad = fromSuggestion(sugg({ lat: '41.49', lng: -71.31 }), 'USD');
+  assert.ok(bad); assert.equal(bad.lat, undefined); assert.equal(bad.lng, undefined);
+  const outOfRange = fromSuggestion(sugg({ lat: -71.31, lng: 191.49 }), 'USD');
+  assert.ok(outOfRange); assert.equal('lat' in outOfRange, false);
+  const good = fromSuggestion(sugg({ lat: 41.49, lng: -71.31 }), 'USD');
+  assert.equal(good.lat, 41.49); assert.equal(good.lng, -71.31);
+});
+
+test('validateDestination refuses one-sided or out-of-range coords', () => {
+  assert.equal(validateDestination(doc({ lat: 10 })).ok, false);
+  assert.equal(validateDestination(doc({ lat: 100, lng: 0 })).ok, false);
+  assert.equal(validateDestination(doc({ lat: 41.5, lng: -70 })).ok, true);
+});
+
+test('the places prompt asks for coordinates', () => {
+  assert.match(PLACES_SCHEMA_TEXT, /"lat"/);
+  assert.match(PLACES_SCHEMA_TEXT, /"lng"/);
+});
+
+test('store keeps coordinates on a saved destination', async () => {
+  const { db } = createFakeDb();
+  const store = createStore(db, 'u1', { rand: () => 'abcd' });
+  const id = await store.addDestination(doc({ lat: 42.05, lng: -70.19 }));
+  const saved = (await db.doc(`destinations/${id}`).get()).data();
+  assert.equal(saved.lat, 42.05); assert.equal(saved.lng, -70.19);
+});

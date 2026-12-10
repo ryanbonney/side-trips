@@ -144,3 +144,15 @@ test('lookUpCity resolves name-only when Claude never answers', async () => {
   const p = await lookUpCity('Hangtown', { currency: 'AUD' }, sample, 10);
   assert.equal(p.name, 'Hangtown');
 });
+
+test('lookUpHome returns coordinates from Claude, or null when the answer is unusable', async () => {
+  const { lookUpHome } = await import('../src/ui/place-picker.js');
+  const { buildHomePrompt } = await import('../src/places.js');
+  assert.match(buildHomePrompt('Lisbon', 'LIS'), /Lisbon/);
+  assert.match(buildHomePrompt('Lisbon', 'LIS'), /"lat"/);
+  assert.deepEqual(await lookUpHome('Lisbon', 'LIS', { json: async () => ({ lat: 38.72, lng: -9.14 }) }), { lat: 38.72, lng: -9.14 });
+  assert.equal(await lookUpHome('Lisbon', null, { json: async () => ({ lat: 'x' }) }), null);
+  assert.equal(await lookUpHome('Lisbon', null, { json: async () => { throw new Error('busy'); } }), null);
+  assert.equal(await lookUpHome('Lisbon', null, { json: () => new Promise(() => {}) }, 20), null);
+  assert.equal(await lookUpHome('Lisbon', null, null), null);
+});

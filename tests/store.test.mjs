@@ -685,3 +685,15 @@ test('freeCountByDate uses each member schedule; overrides still win', () => {
   assert.equal(counts['2027-03-01'], 0, 'Mon: classes and no schedule are all busy');
   assert.equal(counts['2027-03-22'], 3, 'break Monday stays free');
 });
+
+test('completeSetup stores home coordinates when given, and updateSettings can clear them', async () => {
+  const { store, db } = setup();
+  const good = { plannerName: 'Trips', ownerName: 'Maya', homeCity: 'Lisbon', homeAirport: 'lis', currency: 'eur', researchEnabled: false };
+  await assert.rejects(store.completeSetup({ ...good, homeLat: 'x', homeLng: 1 }), TypeError);
+  await store.completeSetup({ ...good, homeLat: 38.72, homeLng: -9.14 });
+  let s = (await db.doc('settings/main').get()).data();
+  assert.equal(s.homeLat, 38.72); assert.equal(s.homeLng, -9.14);
+  await store.updateSettings({ homeLat: null, homeLng: null });
+  s = (await db.doc('settings/main').get()).data();
+  assert.equal(s.homeLat, null);
+});

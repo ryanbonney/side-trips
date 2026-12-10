@@ -10,7 +10,7 @@ import { UNSW_2027, DEFAULT_RANGE, daysIn, nightsBetween } from './dates.js';
 import { validateSchedule, cleanClasses, freeByDefault } from './schedule.js';
 import { validateGuide, TIERS } from './guide.js';
 import { normaliseAirport } from './config.js';
-import { validateDestination, makeDestId, validateCustomPlace, cleanCustomPlace, CUSTOM_ID } from './places.js';
+import { validateDestination, makeDestId, validateCustomPlace, cleanCustomPlace, CUSTOM_ID, cleanCoords } from './places.js';
 
 export const DB_RULES = [
   { path: 'settings', read: 'view', write: 'admin' },
@@ -44,7 +44,7 @@ const NOTE_MAX = 280;
 // travellers is set once, to the proposer, by addTrip; after that who's going lives in going/<uid>.
 const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'tier', 'tags', 'note', 'place'];
 const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled', 'builtInPlaces'];
+const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled', 'builtInPlaces', 'homeLat', 'homeLng'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
 const PERIOD_KINDS = ['break', 'holiday', 'exams', 'busy', 'study', 'teaching', 'orientation'];
@@ -137,6 +137,11 @@ function cleanSettingsPatch(patch) {
   text('plannerName', 1, 40);
   text('ownerName', 0, 40);
   text('homeCity', 1, 80);
+  // Home coordinates: a number pair in range, or null to clear (both go together).
+  if ('homeLat' in patch || 'homeLng' in patch) {
+    const cleared = patch.homeLat === null && patch.homeLng === null;
+    if (!cleared && !cleanCoords({ lat: patch.homeLat, lng: patch.homeLng })) throw new TypeError('homeLat and homeLng must be a coordinate pair or both null');
+  }
   if ('homeAirport' in patch && patch.homeAirport !== null) {
     const a = normaliseAirport(patch.homeAirport);
     if (!a) throw new TypeError('homeAirport must be a 3-letter airport code or null');
@@ -177,7 +182,7 @@ export function freeCountByDate(state, periods, members = state.members || {}) {
   return out;
 }
 
-const DEST_KEYS = ['name', 'region', 'country', 'iata', 'ground', 'travelMins', 'minNights', 'tags', 'searchName', 'bands', 'currency', 'hidden'];
+const DEST_KEYS = ['name', 'region', 'country', 'iata', 'ground', 'travelMins', 'minNights', 'tags', 'searchName', 'bands', 'currency', 'hidden', 'lat', 'lng'];
 const ID_RE = /^[a-z0-9-]{1,80}$/;
 const checkId = (id) => { if (typeof id !== 'string' || !ID_RE.test(id)) throw new TypeError('bad destination id'); };
 const randomSuffix = () => {
@@ -712,6 +717,11 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (!/^[A-Z]{3}$/.test(currency)) throw new TypeError('currency must be 3 letters');
     if (typeof fields.researchEnabled !== 'boolean') throw new TypeError('researchEnabled must be a boolean');
     const setup = { setupDone: true, plannerName, ownerName, homeCity, homeAirport, currency, researchEnabled: fields.researchEnabled };
+    if (fields.homeLat != null || fields.homeLng != null) {
+      const at = cleanCoords({ lat: fields.homeLat, lng: fields.homeLng });
+      if (!at) throw new TypeError('homeLat and homeLng must be a coordinate pair');
+      setup.homeLat = at.lat; setup.homeLng = at.lng;
+    }
     // Optional dates and breaks land in the same write, so setup is never half-saved.
     if ('start' in fields || 'end' in fields) {
       const { start, end } = fields;

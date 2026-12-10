@@ -4,6 +4,7 @@
 export const SYDNEY_DEFAULTS = Object.freeze({
   plannerName: 'Side Trips', ownerName: '', homeCity: 'Sydney', homeAirport: 'SYD', currency: 'AUD', researchEnabled: true,
 });
+export const SYDNEY_HOME = Object.freeze({ lat: -33.87, lng: 151.21 });
 export const CURRENCIES = Object.freeze(['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'CAD']);
 
 const str = (v, fallback) => (typeof v === 'string' && v.trim() ? v.trim() : fallback);
@@ -23,7 +24,7 @@ export function plannerConfig(doc) {
   if (!done) {
     return {
       setup: 'needed', plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null,
-      currency: 'AUD', researchEnabled: false, isSydney: false,
+      currency: 'AUD', researchEnabled: false, isSydney: false, home: null,
     };
   }
   const base = legacy ? SYDNEY_DEFAULTS : { plannerName: 'Side Trips', ownerName: '', homeCity: '', homeAirport: null, currency: 'AUD', researchEnabled: false };
@@ -39,6 +40,10 @@ export function plannerConfig(doc) {
   };
   // isSydney: uses the built-in Sydney places and Sydney link hosts. Set by flag (or legacy), never by the airport.
   cfg.isSydney = d.builtInPlaces === true || legacy;
+  // Map centre: saved home coordinates, else central Sydney for the built-in Sydney planner, else none.
+  const ok = (v, max) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
+  cfg.home = ok(d.homeLat, 90) && ok(d.homeLng, 180) ? { lat: d.homeLat, lng: d.homeLng }
+    : cfg.isSydney ? { ...SYDNEY_HOME } : null;
   return cfg;
 }
 
