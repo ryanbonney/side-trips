@@ -9,7 +9,7 @@
 import { el, clear, link, toast, inlineError } from './dom.js';
 import { byId } from '../destinations.js'; // dev fixture only
 import { nightsBetween } from '../dates.js';
-import { buildLinks } from '../links.js';
+import { buildLinks, osmLink } from '../links.js';
 import { guideStatus } from '../guide.js';
 import { myId, owner, displayNames, airportOf } from './me.js';
 import {
@@ -266,6 +266,7 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
       el('button', { type: 'button', class: 'linkish small', onclick: go(ctx, '#trips') }, '← All trips'),
       el('h2', {}, dest.name, ' ', statusBadge(trip)),
       el('p', { class: 'muted' }, [dest.region, datesText(trip)].filter(Boolean).join(' · ')),
+      dest.searchName ? el('a', { class: 'small', href: osmLink(dest) }, 'Open in map') : null,
       trip.destId === CUSTOM_ID ? el('p', { class: 'muted small' }, 'A typed-in city, not on the planner’s places list.') : null,
       suggester ? el('p', { class: 'small' }, 'Suggested by ', suggester) : null,
       !ctx.viewOnly && uid && !canEdit

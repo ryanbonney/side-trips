@@ -104,3 +104,8 @@ test('a typed city with no iata or ground still gets Google Flights and Rome2Rio
   assert.ok(find(links, 'Rome2Rio'));
   assert.equal(find(buildLinks({ ...args(dest), origin: { airport: null, city: '' }, sydney: false }), 'Google Flights'), undefined);
 });
+
+test('osmLink searches OpenStreetMap for the place', async () => {
+  const { osmLink } = await import('../src/links.js');
+  assert.equal(osmLink({ searchName: 'Byron Bay, NSW, Australia' }), 'https://www.openstreetmap.org/search?query=Byron+Bay%2C+NSW%2C+Australia');
+});

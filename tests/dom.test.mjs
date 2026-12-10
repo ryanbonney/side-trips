@@ -101,3 +101,20 @@ test('writeErrorMessage branches on code', () => {
   assert.match(writeErrorMessage({ code: 'something_new' }), /try again/i);
   assert.equal(READ_ONLY_BANNER, 'View only. Sign in and ask the owner for an invite to plan.');
 });
+
+// ---- svg(): SVG elements with the same refusals as el() ----
+import { svg } from '../src/ui/dom.js';
+
+function fakeDocumentNS() {
+  const d = fakeDocument();
+  return { ...d, createElementNS: (ns, tag) => Object.assign(d.createElement(tag), { ns }) };
+}
+
+test('svg makes namespaced nodes and refuses scripts, styles and links', () => {
+  globalThis.document = fakeDocumentNS();
+  const n = svg('path', { d: 'M0 0', onclick: () => {}, style: 'x', href: 'https://x', 'xlink:href': 'y', class: 'land' }, '<b>t</b>');
+  assert.equal(n.ns, 'http://www.w3.org/2000/svg');
+  assert.deepEqual(Object.keys(n.attrs).sort(), ['class', 'd']);
+  assert.equal(n.children[0].textContent, '<b>t</b>');
+  assert.equal(n.listeners.click, undefined);
+});
