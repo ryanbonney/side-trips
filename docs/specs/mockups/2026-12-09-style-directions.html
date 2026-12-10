@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=DM+Sans:wght@400;600&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500&family=Young+Serif&family=Karla:wght@400;600&display=swap">
+<style>
+  body{margin:0;background:#1d1d1f;color:#eee;font:15px/1.5 system-ui,sans-serif;padding:24px}
+  h2{margin:0 0 4px;font-size:22px} .sub{color:#aaa;margin:0 0 20px}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px}
+  .opt{cursor:pointer} .opt.sel .phone{outline:3px solid #4fbf8f}
+  .opt h3{margin:12px 0 2px;font-size:16px} .opt p{margin:0;color:#aaa;font-size:13px}
+  .phone{border-radius:28px;overflow:hidden;height:560px;display:flex;flex-direction:column;position:relative}
+  .hdr{padding:18px 18px 10px}
+  .hdr .t{font-size:26px;line-height:1.05;margin:0}
+  .hdr .s{font-size:12px;margin:4px 0 0;opacity:.75}
+  .map{height:150px;margin:0 14px;border-radius:16px;position:relative;overflow:hidden}
+  .map .land{position:absolute;inset:auto -20% -40% -10%;height:140%;border-radius:45% 55% 40% 60%}
+  .pin{position:absolute;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap}
+  .cards{display:flex;gap:10px;padding:14px;overflow:hidden}
+  .card{flex:0 0 72%;border-radius:16px;overflow:hidden}
+  .ph{height:120px;position:relative}
+  .ph b{position:absolute;left:10px;bottom:8px;font-size:18px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.45)}
+  .meta{padding:9px 11px;font-size:11px}
+  .tabs{margin-top:auto;display:flex;justify-content:space-around;padding:12px 6px 16px;font-size:10px}
+  .beach{background:linear-gradient(#86cdf0 0 42%,#2e93c7 42% 60%,#f2d9a3 60%)}
+  .mount{background:linear-gradient(160deg,transparent 42%,#3d6b4f 42%),linear-gradient(20deg,#5c8f6e 46%,transparent 46%),linear-gradient(#f6b88a,#f8e0c4)}
+
+  /* 1 Postcard */
+  .p1{background:#fff7ef;color:#1f2a2e;font-family:'DM Sans',sans-serif}
+  .p1 .t{font-family:'Outfit';font-weight:800;color:#e4572e}
+  .p1 .map{background:#bfe3ee}.p1 .land{background:#f3e3c7}
+  .p1 .pin{background:#fff;color:#1f2a2e;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .p1 .card{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);transform:rotate(-1.2deg)}
+  .p1 .card+.card{transform:rotate(1.5deg)}
+  .p1 .tabs{background:#fff;border-top:1px solid #f0dccb;color:#7a6a5c}.p1 .tabs .on{color:#e4572e;font-weight:700}
+
+  /* 2 Boarding pass */
+  .p2{background:#f4f7fb;color:#0f1b2d;font-family:'Space Grotesk',sans-serif}
+  .p2 .hdr{background:#1a73e8;color:#fff;padding-bottom:16px}
+  .p2 .t{font-weight:700}
+  .p2 .map{background:#dbe8fb;margin-top:-6px}.p2 .land{background:#fff}
+  .p2 .pin{background:#1a73e8;color:#fff;font-family:'IBM Plex Mono'}
+  .p2 .card{background:#fff;border:1px solid #d6e0ee}
+  .p2 .meta{font-family:'IBM Plex Mono';border-top:2px dashed #d6e0ee;display:flex;justify-content:space-between}
+  .p2 .tabs{background:#fff;color:#5b6b80}.p2 .tabs .on{color:#1a73e8;font-weight:700}
+
+  /* 3 Travel journal */
+  .p3{background:#123d36;color:#f3efe6;font-family:'Karla',sans-serif}
+  .p3 .t{font-family:'Young Serif';font-weight:400}
+  .p3 .map{background:#0d2e29;border:1px solid #2c5b52}.p3 .land{background:#1c4c43}
+  .p3 .pin{background:#f2b705;color:#123d36}
+  .p3 .card{background:#f3efe6;color:#123d36;border-radius:6px;padding:6px 6px 0}
+  .p3 .ph{border-radius:3px}
+  .p3 .stamp{position:absolute;top:8px;right:8px;border:2px solid #fff;color:#fff;border-radius:50%;width:38px;height:38px;font-size:8px;display:grid;place-items:center;text-align:center;transform:rotate(12deg);font-weight:700}
+  .p3 .tabs{background:#0d2e29;color:#9fb8b1}.p3 .tabs .on{color:#f2b705;font-weight:700}
+</style></head><body>
+<h2>Which overall feel?</h2>
+<p class="sub">Same screen three ways: the Find tab with the map and photo cards. Photos are stand-ins. Click one, then tell me in the chat.</p>
+<div class="row">
+  <div class="opt" data-choice="postcard" onclick="pick(this)">
+    <div class="phone p1">
+      <div class="hdr"><p class="t">Where next?</p><p class="s">Sydney · 6 friends · you're free Mar 26–29</p></div>
+      <div class="map"><div class="land"></div><span class="pin" style="left:20%;top:30%">Blue Mountains</span><span class="pin" style="left:55%;top:18%">Byron Bay</span><span class="pin" style="left:45%;top:60%;background:#1f2a2e;color:#fff">Home</span></div>
+      <div class="cards"><div class="card"><div class="ph mount"><b>Blue Mountains</b></div><div class="meta">2 h by train · from $150 · 5 free</div></div><div class="card"><div class="ph beach"><b>Byron Bay</b></div><div class="meta">3 h · from $380</div></div></div>
+      <div class="tabs"><span>Calendar</span><span>Ideas</span><span class="on">Find</span><span>Trips</span><span>Group</span></div>
+    </div>
+    <h3>1 · Postcard</h3><p>Warm sunset coral on a sand-white page, photo cards tilted like postcards. Friendly and bright.</p>
+  </div>
+  <div class="opt" data-choice="boarding" onclick="pick(this)">
+    <div class="phone p2">
+      <div class="hdr"><p class="t">Where next?</p><p class="s">SYD · 6 friends · you're free 26–29 MAR</p></div>
+      <div class="map"><div class="land"></div><span class="pin" style="left:20%;top:30%">BLUE MTNS</span><span class="pin" style="left:55%;top:18%">BNK</span><span class="pin" style="left:45%;top:60%;background:#0f1b2d">HOME</span></div>
+      <div class="cards"><div class="card"><div class="ph mount"><b>Blue Mountains</b></div><div class="meta"><span>2H TRAIN</span><span>$150+</span></div></div><div class="card"><div class="ph beach"><b>Byron Bay</b></div><div class="meta"><span>3H</span><span>$380+</span></div></div></div>
+      <div class="tabs"><span>Calendar</span><span>Ideas</span><span class="on">Find</span><span>Trips</span><span>Group</span></div>
+    </div>
+    <h3>2 · Boarding pass</h3><p>Sky blue and white, ticket-style cards with a torn edge and airport-code labels. Crisp and practical.</p>
+  </div>
+  <div class="opt" data-choice="journal" onclick="pick(this)">
+    <div class="phone p3">
+      <div class="hdr"><p class="t">Where next?</p><p class="s">Sydney · 6 friends · you're free Mar 26–29</p></div>
+      <div class="map"><div class="land"></div><span class="pin" style="left:20%;top:30%">Blue Mountains</span><span class="pin" style="left:55%;top:18%">Byron Bay</span><span class="pin" style="left:45%;top:60%;background:#f3efe6">Home</span></div>
+      <div class="cards"><div class="card"><div class="ph mount"><b>Blue Mountains</b><span class="stamp">BEEN<br>THERE</span></div><div class="meta">2 h by train · from $150 · 5 free</div></div><div class="card"><div class="ph beach"><b>Byron Bay</b></div><div class="meta">3 h · from $380</div></div></div>
+      <div class="tabs"><span>Calendar</span><span>Ideas</span><span class="on">Find</span><span>Trips</span><span>Group</span></div>
+    </div>
+    <h3>3 · Travel journal</h3><p>Deep forest green with gold, photos mounted like prints, passport stamps on places you've been. Moody and rich.</p>
+  </div>
+</div>
+<script>function pick(o){document.querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));o.classList.add('sel');}</script>
+</body></html>

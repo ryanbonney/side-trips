@@ -1,0 +1,94 @@
+<h2>Combined calendar, and a first look at the map</h2>
+<p class="subtitle">Top: A's solid green free days, joined into stretches, with B's crossed-out busy days. Bottom: the map with destination cards. Sample data.</p>
+
+<style>
+  .panel{background:#fff;color:#222;border-radius:14px;padding:14px;font:13px/1.25 system-ui,sans-serif}
+  .row2{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:20px;align-items:start}
+  @media(max-width:760px){.row2{grid-template-columns:1fr}}
+  .mh{font-weight:700;font-size:15px;margin:0 0 3px}
+  .per{font-size:11px;color:#666;margin:0 0 8px}
+  .dow,.g{display:grid;grid-template-columns:repeat(7,1fr)}
+  .g{row-gap:5px}
+  .dow span{font-size:10px;color:#888;text-align:center;padding-bottom:3px}
+  .d{position:relative;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 2px;border-radius:8px}
+  .d .n{font-size:14px;font-weight:600}
+  .d .f{font-size:10px;opacity:.9;margin-top:1px}
+  .d.busy{background:repeating-linear-gradient(135deg,#f4f4f4 0 4px,#ebebeb 4px 8px);color:#aaa}
+  .d.busy .n{text-decoration:line-through}
+  .d.free{background:#0f7b6c;color:#fff;margin:0;border-radius:0}
+  .d.free.s{border-top-left-radius:22px;border-bottom-left-radius:22px;margin-left:2px}
+  .d.free.e{border-top-right-radius:22px;border-bottom-right-radius:22px;margin-right:2px}
+  .d.hol::after{content:"";position:absolute;top:5px;right:7px;width:6px;height:6px;border-radius:50%;background:#f2b705}
+  .key{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#555;margin-top:10px}
+  .key i{display:inline-block;width:14px;height:12px;border-radius:6px;vertical-align:-2px;margin-right:4px}
+  .runs{display:grid;gap:6px}
+  .runs h4{margin:0 0 2px;font-size:13px}
+  .run{display:flex;justify-content:space-between;gap:8px;background:#eef7f5;border-radius:10px;padding:8px 10px}
+  .run b{color:#0b5a4f}
+  .run button{border:0;background:#0f7b6c;color:#fff;border-radius:999px;padding:4px 10px;font-size:11px}
+  /* map */
+  .map{position:relative;height:300px;border-radius:12px;overflow:hidden;background:#cfe6f2}
+  .map svg{position:absolute;inset:0;width:100%;height:100%}
+  .pin{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#222;border-radius:999px;padding:3px 8px 3px 4px;font-size:11px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.25);display:flex;align-items:center;gap:4px;white-space:nowrap}
+  .pin i{width:16px;height:16px;border-radius:50%;display:inline-block}
+  .pin.home{background:#222;color:#fff}
+  .pin.on{outline:2px solid #0f7b6c}
+  .strip{display:flex;gap:10px;overflow-x:auto;padding:12px 0 2px;scroll-snap-type:x mandatory}
+  .dc{flex:0 0 190px;scroll-snap-align:start;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+  .ph{height:96px;position:relative}
+  .ph span{position:absolute;left:8px;bottom:6px;color:#fff;font-weight:700;font-size:15px;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  .dc .meta{padding:8px 10px;font-size:11px;color:#555}
+  .beach{background:linear-gradient(#7fc8ef 0 45%,#2b8fc4 45% 62%,#f1d7a1 62%)}
+  .mount{background:linear-gradient(160deg,transparent 40%,#3d6b4f 40%),linear-gradient(20deg,#5c8f6e 45%,transparent 45%),linear-gradient(#f4b98a,#f7dfc3)}
+  .city{background:linear-gradient(to top,#2c3550 0 30%,transparent 30%),repeating-linear-gradient(90deg,#3e4a6d 0 18px,#56638c 18px 30px,transparent 30px 40px) bottom/100% 60% no-repeat,linear-gradient(#f59e7b,#ffd3a3)}
+  .food{background:radial-gradient(circle at 50% 60%,#fff6e8 0 28%,#c2622d 29% 33%,transparent 34%),linear-gradient(135deg,#7a3b1f,#b85c2c)}
+</style>
+
+<div class="row2">
+  <div class="panel">
+    <p class="mh">March 2027</p>
+    <p class="per">Term 1 teaching · Easter long weekend 26–29</p>
+    <div class="dow"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+    <div class="g" id="grid"></div>
+    <div class="key"><span><i style="background:#0f7b6c"></i>You're free (number = friends free)</span><span><i style="background:#ebebeb"></i>You're busy</span><span><i style="background:#f2b705;width:8px;height:8px;border-radius:50%"></i>Holiday</span></div>
+  </div>
+  <div class="panel runs" id="runs"><h4>Your free stretches</h4></div>
+</div>
+
+<h3 style="margin-top:28px">Map: pins for places, a card with a picture for each</h3>
+<div class="panel">
+  <div class="map">
+    <svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M40 40 C140 10 260 30 330 70 C380 100 360 150 400 180 C440 210 430 260 380 290 L40 300 Z" fill="#e9e4d4" stroke="#c9c1a8"/>
+      <path d="M470 60 C520 50 580 80 590 130 C600 180 560 200 520 190 C480 180 450 120 470 60Z" fill="#e9e4d4" stroke="#c9c1a8"/>
+    </svg>
+    <div class="pin home" style="left:46%;top:58%"><i style="background:#fff"></i>Home</div>
+    <div class="pin on" style="left:30%;top:40%"><i class="mount"></i>Blue Mountains</div>
+    <div class="pin" style="left:57%;top:30%"><i class="beach"></i>Byron Bay</div>
+    <div class="pin" style="left:22%;top:78%"><i class="city"></i>Melbourne</div>
+    <div class="pin" style="left:85%;top:45%"><i class="food"></i>Auckland</div>
+  </div>
+  <div class="strip">
+    <div class="dc"><div class="ph mount"><span>Blue Mountains</span></div><div class="meta">2 h by train · from $150 · nature, adventure</div></div>
+    <div class="dc"><div class="ph beach"><span>Byron Bay</span></div><div class="meta">3 h · from $380 · beach, chill</div></div>
+    <div class="dc"><div class="ph city"><span>Melbourne</span></div><div class="meta">4 h · from $320 · city, food</div></div>
+    <div class="dc"><div class="ph food"><span>Auckland</span></div><div class="meta">6 h · from $620 · food, nature</div></div>
+  </div>
+  <p style="font-size:11px;color:#777;margin:8px 0 0">Pictures here are drawn placeholders, one per kind of place (beach, mountains, city, food…). The land shapes are made up for the mockup.</p>
+</div>
+
+<script>
+(() => {
+  const hol = new Set([26, 29]), extra = new Set([12]);
+  const fr = [0,1,0,2,4,5,6,0,1,0,1,5,5,6,1,0,0,2,3,5,6,0,0,1,1,6,6,6,6,1,0];
+  const days = Array.from({length:31},(_,i)=>({n:i+1,free:i%7>=5||hol.has(i+1)||extra.has(i+1),hol:hol.has(i+1),fr:fr[i]}));
+  const runs=[];let cur=null;
+  document.getElementById('grid').innerHTML = days.map((d,i)=>{
+    const p=days[i-1],x=days[i+1];
+    const s=d.free&&(!p||!p.free||i%7===0), e=d.free&&(!x||!x.free||i%7===6);
+    if(d.free){ if(!p||!p.free){cur={a:d.n,b:d.n,min:d.fr};runs.push(cur);} else {cur.b=d.n;cur.min=Math.min(cur.min,d.fr);} }
+    return `<div class="d ${d.free?'free':'busy'}${s?' s':''}${e?' e':''}${d.hol?' hol':''}"><span class="n">${d.n}</span>${d.free?`<span class="f">${d.fr}</span>`:''}</div>`;
+  }).join('');
+  document.getElementById('runs').innerHTML += runs.filter(r=>r.b>r.a).reverse().map(r=>`<div class="run"><span><b>${r.b-r.a+1} days</b> · Mar ${r.a}–${r.b}<br><small>${r.min} friends free the whole time</small></span><button>Plan a trip</button></div>`).join('');
+})();
+</script>
