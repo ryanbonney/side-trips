@@ -16,7 +16,8 @@ const busy = new Map(); // tripId -> 'Drafting a guide…' | 'Queuing research�
 export const canDraft = (sample) => typeof sample?.json === 'function' && !hiddenFor.has(sample);
 
 // Returns { guide } or { guide: null, note } where note is what to tell the viewer (or null to stay quiet).
-async function draftGuide(sample, trip, dest, prompt) {
+// The guide is dated here, when it is saved: Claude doesn't know today's date, so its generatedAt is a guess.
+export async function draftGuide(sample, trip, dest, prompt, now = () => new Date()) {
   let g;
   try {
     g = await sample.json(buildDraftPrompt(trip, dest, prompt));
@@ -29,13 +30,14 @@ async function draftGuide(sample, trip, dest, prompt) {
   const ok = g && typeof g === 'object' && g.kind === 'draft' && validateGuide(g).ok
     && g.forDates.start === trip.start && g.forDates.end === trip.end;
   if (!ok) return { guide: null, note: 'Claude’s draft didn’t fit the guide format, so it wasn’t saved.' };
-  return { guide: g, note: null };
+  return { guide: { ...g, generatedAt: now().toISOString() }, note: null };
 }
 
 /** Draft only, for planners without research. Null when there is nothing to offer (no sample, view only). */
-function quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender }) {
+// The draft is saved on the trip, so only someone who can change the trip (canEdit) gets it.
+function quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender, canEdit }) {
   const sample = ctx.sample;
-  if (ctx.viewOnly || !canDraft(sample)) return null;
+  if (ctx.viewOnly || !canEdit || !canDraft(sample)) return null;
   const card = el('div', { class: 'card research' }, el('h3', {}, 'Quick draft'));
   if (!hasDates(trip)) {
     card.append(el('p', { class: 'muted small' }, 'Add dates to get a quick Claude draft.'));
@@ -67,9 +69,9 @@ function quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender }) {
  * `request` is research/<tripId>. rerender() redraws the view. `prompt` is buildDraftPrompt's
  * options ({ homeCity, currency, airports }). Null when there is nothing to show.
  */
-export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender, prompt = {} }) {
+export function researchCard({ tripId, trip, dest, guide, request, store, ctx, rerender, prompt = {}, canEdit = false }) {
   if (researchModeFor(trip, ctx.config) === 'draft-only') {
-    const quick = quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender });
+    const quick = quickDraftCard({ tripId, trip, dest, prompt, store, ctx, rerender, canEdit });
     if (ctx.config?.researchEnabled === true && trip?.destId === 'custom') {
       const note = el('p', { class: 'muted small' }, 'Researched guides work for planner places. The owner can use Add to places first.');
       if (quick) { quick.append(note); return quick; }
@@ -94,7 +96,8 @@ export function researchCard({ tripId, trip, dest, guide, request, store, ctx, r
   const open = researchOpen(request);
   const working = busy.get(tripId);
   const sample = ctx.sample;
-  const willDraft = canDraft(sample) && !draftFits(trip) && !(guide?.kind === 'researched' && guide.forDates?.start === trip.start && guide.forDates?.end === trip.end);
+  // Anyone can ask for research; only the proposer gets the quick draft saved on the trip first.
+  const willDraft = canEdit && canDraft(sample) && !draftFits(trip) && !(guide?.kind === 'researched' && guide.forDates?.start === trip.start && guide.forDates?.end === trip.end);
   card.append(el('p', { class: 'muted small' }, willDraft
     ? 'Asks Claude for a quick draft now (it uses your own Claude account), then queues a researched guide built from recent reviews and threads.'
     : 'Queues a researched guide built from recent reviews and threads. It runs about hourly.'));

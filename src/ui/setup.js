@@ -2,6 +2,7 @@
 // "Finish setup" is tapped; then settings in one write (completeSetup with dates and breaks), each kept place,
 // and the owner's own member record, in that order.
 // Claude's suggestions are untrusted: each is validated (fromSuggestion) and shown for review.
+import { researchChoice } from './research-choice.js';
 import { el, clear, inlineError } from './dom.js';
 import { CURRENCIES, normaliseAirport } from '../config.js';
 import { nightsBetween } from '../dates.js';
@@ -181,7 +182,7 @@ export const blankManual = () => ({
 function freshDraft() {
   return {
     name: '', title: '', city: '', airport: '', start: '', end: '', currencyPick: '', currencyOther: '',
-    breaks: [],
+    breaks: [], research: false,
     suggestions: null, // { places, keep: boolean[], unusable }
     suggestNote: '', asking: false,
     manual: blankManual(), manualOpen: false, manualPlaces: [],
@@ -360,8 +361,8 @@ function build(root, state, store, ctx) {
     el('section', { class: 'card' }, el('h3', {}, 'Home'),
       field('su-city', 'Home city', cityIn),
       field('su-airport', 'Home airport code', airIn, 'Optional. Three letters, used for flight links.')),
-    el('section', { class: 'card' }, el('h3', {}, 'Dates'),
-      el('p', { class: 'muted small' }, 'When you’re there: the start and end of your stay or semester.'),
+    el('section', { class: 'card' }, el('h3', {}, 'Program dates'),
+      el('p', { class: 'muted small' }, 'The first and last day of your program, stay or semester. The calendar covers exactly these dates.'),
       el('div', { class: 'date-pair' },
         el('div', { class: 'field' }, el('label', { for: 'su-start' }, 'Start'), startIn),
         el('div', { class: 'field' }, el('label', { for: 'su-end' }, 'End'), endIn))),
@@ -372,6 +373,8 @@ function build(root, state, store, ctx) {
       el('p', { class: 'muted small' }, 'Optional. Breaks and holidays count as free days; exams and busy times don’t.'),
       breaksBox, el('div', {}, addBreak)),
     el('section', { class: 'card' }, el('h3', {}, 'Places'), placesBox),
+    el('section', { class: 'card' }, el('h3', {}, 'Researched guides (optional)'),
+      researchChoice({ name: 'su-research', on: d.research === true, onChange: (v) => { d.research = v; } })),
     el('section', { class: 'card finish-card' }, problemsBox, finishBtn, status));
 
   refreshPlaces();
@@ -419,7 +422,7 @@ async function finish(store, ctx, refresh) {
     if (!d.savedSettings) {
       await store.completeSetup({
         plannerName: plannerTitle(form), ownerName: name, homeCity: txt(form.city),
-        homeAirport: normaliseAirport(form.airport), currency: form.currency.trim().toUpperCase(), researchEnabled: false,
+        homeAirport: normaliseAirport(form.airport), currency: form.currency.trim().toUpperCase(), researchEnabled: d.research === true,
         start: form.start, end: form.end,
         periods: form.breaks.map((b) => ({ name: txt(b.name), start: b.start, end: b.end, kind: b.kind })),
       });

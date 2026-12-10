@@ -181,11 +181,11 @@ test('removing a place writes only place: null, never the whole trip', async () 
   const id = await s.store.addTrip({ destId: 'custom', place: full });
   s.ctl.writes.length = 0;
   await s.store.updateTrip(id, { destId: 'melbourne' });
-  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id}`, data: { destId: 'melbourne', place: null } }]);
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `plans/u1/trips/${id}`, data: { destId: 'melbourne', place: null } }]);
   const id2 = await s.store.addTrip({ destId: 'custom', place: full });
   s.ctl.writes.length = 0;
   await s.store.updateTrip(id2, { destId: 'lisbon-ab12', place: null });
-  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id2}`, data: { destId: 'lisbon-ab12', place: null } }]);
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `plans/u1/trips/${id2}`, data: { destId: 'lisbon-ab12', place: null } }]);
   s.ctl.writes.length = 0;
   await s.store.updateTrip(id2, { place: null });
   assert.deepEqual(s.ctl.writes, [], 'already gone: no write');
@@ -210,7 +210,7 @@ test('an ordinary update on a trip with no place field never writes place', asyn
   assert.equal('place' in s.get().trips[id], false);
   s.ctl.writes.length = 0;
   await s.store.updateTrip(id, { status: 'planned' });
-  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `trips/${id}`, data: { status: 'planned' } }]);
+  assert.deepEqual(s.ctl.writes, [{ op: 'update', path: `plans/u1/trips/${id}`, data: { status: 'planned' } }]);
   s.ctl.remoteSet('trips/t9', trip());
   s.ctl.writes.length = 0;
   await s.store.updateTrip('t9', { status: 'planned' });

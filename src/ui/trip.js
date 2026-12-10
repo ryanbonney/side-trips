@@ -1,7 +1,10 @@
 // #trips: every trip grouped by status. #trip/<id>: one trip with editable dates, travellers, tier,
 // tags and status, a live budget box, booking links, research and the guide.
 // Suggests, never decides: every write here is one explicit tap (Save dates, a tier, a traveller,
-// a tag, a status, a vote, a suggestion, Use this + confirm, Research, Delete). Nothing writes on
+// a tag, a status, a vote, a suggestion, Use this + confirm, Research, Delete).
+// Only the trip's proposer gets the editing controls (canEditTrip); everyone else votes, says
+// whether they're going, suggests something else and can ask for research. The planner owner can
+// also remove a trip (canDeleteTrip). The db rules enforce the same. Nothing writes on
 // load or on a timer. Places resolve through ctx.placeById; money is in ctx.config.currency.
 import { el, clear, link, toast, inlineError } from './dom.js';
 import { byId } from '../destinations.js'; // dev fixture only
@@ -13,6 +16,7 @@ import {
   STATUSES, STATUS_LABEL, TIERS, TIER_LABEL, TAGS, statusOf, tierOf, travellersOf, tagsOf, hasDates,
   checkDates, budgetSummary, groupLinks, validGuide, groupTrips, deleteBlockReason,
   flightOrigins, originFor, travellerAirports, voteSummary, tally, altsFor, destinationFromCustom, pendingPlace,
+  canEditTrip, canDeleteTrip,
 } from './trip-logic.js';
 import { altFormCard, altsCard, toggleAltForm, altFormOpen } from './trip-alts.js';
 import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-parts.js';
@@ -92,6 +96,7 @@ function datesCard(id, trip, store, ctx, rerender) {
       changed ? el('button', { type: 'button', onclick: () => { edits.tripId = null; rerender(); } }, 'Undo') : null));
 }
 
+// Each person ticks only themselves (going/<self>); everyone else is shown, not editable.
 function travellersCard(id, trip, state, store, ctx, uid) {
   const going = travellersOf(trip);
   const ids = [...new Set([...Object.keys(state?.members || {}), ...going])];
@@ -105,16 +110,15 @@ function travellersCard(id, trip, state, store, ctx, uid) {
     slots[pid] = el('span', {}, '…');
     const where = airport ? el('span', { class: 'muted' }, ` · ${airport}`) : null;
     const on = going.includes(pid);
-    if (ctx.viewOnly) {
+    if (ctx.viewOnly || pid !== uid) {
       if (on) list.append(el('li', {}, slots[pid], where, pid === uid ? ' (you)' : ''));
       continue;
     }
     const box = el('input', { type: 'checkbox', checked: on });
     box.addEventListener('change', () => {
-      const next = box.checked ? [...going, pid] : going.filter((x) => x !== pid);
-      if (!next.length) { box.checked = true; toast('A trip needs at least one person going.'); return; }
+      if (!box.checked && going.length === 1) { box.checked = true; toast('A trip needs at least one person going.'); return; }
       box.disabled = true;
-      Promise.resolve().then(() => store.updateTrip(id, { travellers: next })).catch((e) => { box.disabled = false; box.checked = on; ctx.reportError(e); });
+      Promise.resolve().then(() => store.setGoing(id, box.checked)).catch((e) => { box.disabled = false; box.checked = on; ctx.reportError(e); });
     });
     list.append(el('li', {}, el('label', { class: 'check' }, box, el('span', {}, slots[pid], where), pid === uid ? el('span', { class: 'muted' }, ' (you)') : null)));
   }
@@ -123,23 +127,24 @@ function travellersCard(id, trip, state, store, ctx, uid) {
   return card;
 }
 
-function optionsCard(id, trip, store, ctx) {
+function optionsCard(id, trip, store, ctx, canEdit) {
+  const locked = ctx.viewOnly || !canEdit;
   const write = (patch) => Promise.resolve().then(() => store.updateTrip(id, patch)).catch((e) => ctx.reportError(e));
   const tier = tierOf(trip);
   const tags = tagsOf(trip);
   const status = statusOf(trip);
   return el('div', { class: 'card' },
     el('h3', {}, 'Budget tier'),
-    segmented(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => write({ tier: v }), 'Budget tier', ctx.viewOnly),
+    segmented(TIERS.map((t) => [t, TIER_LABEL[t]]), tier, (v) => write({ tier: v }), 'Budget tier', locked),
     el('h3', {}, 'Vibe'),
     el('div', { class: 'chips', role: 'group', 'aria-label': 'Vibe tags' }, TAGS.map((t) => el('button', {
       type: 'button', class: tags.includes(t) ? 'chip on' : 'chip', 'aria-pressed': tags.includes(t) ? 'true' : 'false',
-      disabled: ctx.viewOnly,
+      disabled: locked,
       onclick: () => write({ tags: tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t] }),
     }, t))),
     el('h3', {}, 'Status'),
-    segmented(STATUSES.map((s) => [s, STATUS_LABEL[s]]), status, (v) => write({ status: v }), 'Status', ctx.viewOnly),
-    status === 'idea' && !hasDates(trip) ? el('p', { class: 'muted small' }, 'Add dates to put it on the calendar.') : null);
+    segmented(STATUSES.map((s) => [s, STATUS_LABEL[s]]), status, (v) => write({ status: v }), 'Status', locked),
+    status === 'idea' && !hasDates(trip) && !locked ? el('p', { class: 'muted small' }, 'Add dates to put it on the calendar.') : null);
 }
 
 // Flights are searched from one airport: the viewer's own by default, or any traveller's from the picker.
@@ -169,12 +174,12 @@ function linksCard(id, trip, dest, state, ctx, uid, rerender) {
       el('ul', { class: 'plain link-list' }, g.links.map((l) => el('li', {}, link(l.url, l.site)))))));
 }
 
-function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
+function deleteCard(id, dest, store, ctx, rerenderSelf, request, removing = false) {
   // A running research job would write a guide for a trip that no longer exists, so wait for it.
   const blocked = deleteBlockReason(request);
   const asking = ui.confirmDelete === id && !blocked;
   return el('div', { class: 'card danger-zone' },
-    asking ? el('p', {}, `Delete the ${dest.name} trip for everyone? This can’t be undone.`) : null,
+    asking ? el('p', {}, `${removing ? 'Remove' : 'Delete'} the ${dest.name} trip for everyone? This can’t be undone.`) : null,
     blocked && ui.confirmDelete === id ? el('p', { class: 'inline-error', role: 'alert' }, blocked) : null,
     el('div', { class: 'row' },
       asking ? [
@@ -192,7 +197,7 @@ function deleteCard(id, dest, store, ctx, rerenderSelf, request) {
           if (blocked) toast(blocked);
           ui.confirmDelete = id; rerenderSelf();
         },
-      }, 'Delete trip')));
+      }, removing ? 'Remove trip' : 'Delete trip')));
 }
 
 // Owner only: copy a typed-in city with full estimates into the planner's places, then point this
@@ -242,6 +247,8 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   const ownerInfo = owner(ctx.user);
   if (!idInfo.known || !ownerInfo.known) Promise.all([idInfo.promise, ownerInfo.promise]).then(rerender);
   const uid = idInfo.value;
+  const isOwner = ownerInfo.value === true;
+  const canEdit = !ctx.viewOnly && canEditTrip(trip, uid, isOwner);
 
   const researched = validGuide(state?.guides?.[id], 'researched');
   const draft = validGuide(trip.draft, 'draft');
@@ -261,6 +268,9 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
       el('p', { class: 'muted' }, [dest.region, datesText(trip)].filter(Boolean).join(' · ')),
       trip.destId === CUSTOM_ID ? el('p', { class: 'muted small' }, 'A typed-in city, not on the planner’s places list.') : null,
       suggester ? el('p', { class: 'small' }, 'Suggested by ', suggester) : null,
+      !ctx.viewOnly && uid && !canEdit
+        ? el('p', { class: 'muted small' }, trip.legacy ? 'Only the planner owner can change this trip.' : 'Only the person who suggested it can change this trip. You can vote, say if you’re going, or suggest something else.')
+        : null,
       note ? el('p', { class: 'trip-note' }, note) : null),
     voteRow(id, state, store, ctx, uid, override ? {} : {
       altOpen: altFormOpen(id),
@@ -268,11 +278,11 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
     }));
   if (!override && uid && !ctx.viewOnly && altFormOpen(id)) root.append(altFormCard(id, trip, state, store, ctx, uid, rerender));
   if (!override) {
-    const alts = altsCard({ tripId: id, trip, state, store, ctx, uid, isOwner: ownerInfo.value === true, rerender });
+    const alts = altsCard({ tripId: id, trip, state, store, ctx, uid, isOwner, rerender });
     if (alts) root.append(alts);
   }
 
-  if (!ctx.viewOnly) root.append(datesCard(id, trip, store, ctx, rerender));
+  if (canEdit) root.append(datesCard(id, trip, store, ctx, rerender));
 
   // The budget follows unsaved date edits straight away, so people can compare before saving.
   const pending = edits.tripId === id && !checkDates(edits.start, edits.end) && edits.start && edits.end
@@ -290,15 +300,15 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   root.append(summary.noEstimate
     ? el('div', { class: 'card budget', 'aria-live': 'polite' }, el('h3', {}, 'Budget per person'), el('p', { class: 'muted' }, summary.total))
     : budgetBox(summary, { estimatedNights: !pending }));
-  if (!override && !ctx.viewOnly && ownerInfo.value === true && trip.destId === CUSTOM_ID) {
+  if (!override && canEdit && isOwner && trip.destId === CUSTOM_ID) {
     const card = addPlaceCard(id, dest, store, ctx, rerender);
     if (card) root.append(card);
   }
 
-  root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx), linksCard(id, trip, dest, state, ctx, uid, rerender));
+  root.append(travellersCard(id, trip, state, store, ctx, uid), optionsCard(id, trip, store, ctx, canEdit), linksCard(id, trip, dest, state, ctx, uid, rerender));
   if (!override) {
     const prompt = { homeCity: config.homeCity || '', currency, airports: travellerAirports(trip, members, config) };
-    const card = researchCard({ tripId: id, trip, dest, guide, request, store, ctx, rerender, prompt });
+    const card = researchCard({ tripId: id, trip, dest, guide, request, store, ctx, rerender, prompt, canEdit });
     if (card) root.append(card);
   }
 
@@ -309,9 +319,8 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
       el('p', { class: 'muted small' }, config.researchEnabled === true ? 'No guide yet. Tap Research to get one.' : 'No guide yet.')));
   }
 
-  // The db rules can't tell a delete from any other write (trips is writable at 'interact'), so
-  // "only the owner can delete" is enforced here in the UI only, not by the database.
-  if (ownerInfo.value === true && !ctx.viewOnly && !override) root.append(deleteCard(id, dest, store, ctx, rerender, request));
+  // The proposer deletes their own trip; the planner owner can remove anyone's (the db rules agree).
+  if (!ctx.viewOnly && !override && canDeleteTrip(trip, uid, isOwner)) root.append(deleteCard(id, dest, store, ctx, rerender, request, !canEdit));
 }
 
 function fixturePage(root, state, ctx) {

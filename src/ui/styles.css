@@ -416,3 +416,7 @@ label.place-pick { justify-content: flex-start; }
 .picker-option[aria-selected="true"], .picker-option:hover { background: var(--accent-soft); }
 .picker-use { font-weight: 600; border-top: 1px solid var(--line); }
 .picker-preview p { margin: 0; overflow-wrap: anywhere; }
+
+.research-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.research-choice .choice { display: flex; gap: 0.5rem; align-items: flex-start; cursor: pointer; }
+.research-choice .choice input { width: 20px; height: 20px; flex: none; margin: 0.15rem 0 0; }

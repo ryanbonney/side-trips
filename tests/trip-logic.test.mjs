@@ -93,10 +93,12 @@ test('researchLabel maps request states', () => {
   assert.equal(researchLabel(undefined), null);
 });
 
-test('guideHeader names the kind and date', () => {
+test('guideHeader names the kind and date, in the viewer\'s own time zone', () => {
   const g = load('guide-researched');
-  assert.match(guideHeader(g), /^Researched 19 Nov 2026$/);
-  assert.match(guideHeader({ kind: 'draft', generatedAt: '2026-11-19T02:00:00.000Z' }), /^Draft 19 Nov 2026$/);
+  assert.match(guideHeader(g, 'Australia/Sydney'), /^Researched 19 Nov 2026$/);
+  const at = { kind: 'draft', generatedAt: '2026-11-19T02:00:00.000Z' };
+  assert.match(guideHeader(at, 'Australia/Sydney'), /^Draft 19 Nov 2026$/);
+  assert.match(guideHeader(at, 'America/New_York'), /^Draft 18 Nov 2026$/);
   assert.equal(guideHeader({ kind: 'draft', generatedAt: 'whenever' }), 'Draft');
 });
 
@@ -184,12 +186,12 @@ test('altBackerIds: the author counts as a backer, once', () => {
   assert.deepEqual(altBackerIds({ author: 'a', backers: [] }), ['a']);
 });
 
-test('canUseAlt: only the trip suggester or the planner owner', () => {
-  assert.equal(canUseAlt({ createdBy: 'me' }, 'me', false), true);
-  assert.equal(canUseAlt({ createdBy: 'x' }, 'me', true), true);
-  assert.equal(canUseAlt({ createdBy: 'x' }, 'me', false), false);
+test('canUseAlt: only whoever may change the trip', () => {
+  assert.equal(canUseAlt({ owner: 'me' }, 'me', false), true);
+  assert.equal(canUseAlt({ owner: 'x' }, 'me', true), false, 'the planner owner does not change others\' trips');
+  assert.equal(canUseAlt({ owner: 'x' }, 'me', false), false);
+  assert.equal(canUseAlt({ legacy: true, createdBy: 'me' }, 'me', true), true);
   assert.equal(canUseAlt({}, null, false), false);
-  assert.equal(canUseAlt({ createdBy: undefined }, undefined, false), false);
 });
 
 test('checkAlt: needs new dates, another place or both; note ≤ 280', () => {

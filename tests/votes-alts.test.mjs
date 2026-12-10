@@ -20,17 +20,17 @@ const trip = (over = {}) => ({
   tier: 'shoestring', tags: [], createdBy: 'u2', createdAt: '2026-11-01T00:00:00Z', ...over,
 });
 
-test('vote up adds me to travellers once, touching only travellers', async () => {
+test('vote up marks me going once, in my own record, never on the trip', async () => {
   const s = await setup('u1');
   s.ctl.remoteSet('trips/t1', trip());
   await s.store.vote('t1', 'up');
   assert.deepEqual(s.get().trips.t1.travellers, ['u2', 'u1']);
-  const tw = s.ctl.writes.filter((w) => w.path === 'trips/t1');
-  assert.deepEqual(tw, [{ op: 'update', path: 'trips/t1', data: { travellers: ['u2', 'u1'] } }]);
+  assert.deepEqual(s.ctl.writes.filter((w) => w.path === 'going/u1'), [{ op: 'set', path: 'going/u1', data: { t1: true } }]);
   await s.store.vote('t1', 'alt');
   await s.store.vote('t1', 'up');
   assert.deepEqual(s.get().trips.t1.travellers, ['u2', 'u1'], 'never added twice');
-  assert.equal(s.ctl.writes.filter((w) => w.path === 'trips/t1').length, 1);
+  assert.equal(s.ctl.writes.filter((w) => w.path === 'going/u1').length, 1);
+  assert.equal(s.ctl.writes.some((w) => w.path.startsWith('trips/')), false);
   s.unsub();
 });
 
@@ -42,15 +42,15 @@ test('vote down removes me, but never the last traveller', async () => {
   assert.deepEqual(s.get().trips.t1.travellers, ['u2']);
   await s.store.vote('t2', 'down');
   assert.deepEqual(s.get().trips.t2.travellers, ['u1']);
-  assert.equal(s.ctl.writes.filter((w) => w.path === 'trips/t2').length, 0);
+  assert.equal(s.ctl.writes.some((w) => w.path.startsWith('trips/')), false);
   assert.equal(s.get().votes.u1.t2, 'down');
   s.unsub();
 });
 
-test('vote on a missing trip records the vote only; meh can no longer be written', async () => {
+test('vote on a missing trip writes only my own records; meh can no longer be written', async () => {
   const s = await setup('u1');
   await s.store.vote('gone', 'up');
-  assert.deepEqual(s.ctl.writes.map((w) => w.path), ['votes/u1']);
+  assert.deepEqual(s.ctl.writes.map((w) => w.path), ['votes/u1', 'going/u1']);
   await assert.rejects(s.store.vote('gone', 'meh'), TypeError);
   s.unsub();
 });
@@ -146,7 +146,7 @@ test('useAlt re-validates and updates only the trip dates/destId', async () => {
   const w = s.ctl.writes;
   assert.deepEqual(w, [{ op: 'update', path: 'trips/t1', data: { start: '2027-04-01', end: '2027-04-03' } }]);
   const t = s.get().trips.t1;
-  assert.deepEqual({ ...t, start: 0, end: 0 }, { ...trip(), start: 0, end: 0 });
+  assert.deepEqual({ ...t, start: 0, end: 0 }, { ...trip(), start: 0, end: 0, legacy: true });
   s.unsub();
 });
 

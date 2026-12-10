@@ -2,6 +2,7 @@
 // details, and the planner's dates and breaks. The owner of a set-up planner edits the planner
 // settings and places here; the legacy Sydney planner keeps its semester-dates form. Everyone
 // else sees the dates read-only. Writes only on Save (or a place's Hide / Delete / Add tap).
+import { researchChoice } from './research-choice.js';
 import { el, clear, toast, inlineError } from './dom.js';
 import { nightsBetween } from '../dates.js';
 import { CURRENCIES, normaliseAirport } from '../config.js';
@@ -85,6 +86,7 @@ export function settingsChanges(form, saved) {
   if (problems.length) return { patch: {}, problems, homeChanged };
   const next = { plannerName, ownerName, homeCity, homeAirport, currency, start: f.start, end: f.end, periods };
   if (f.defaultTier !== undefined) next.defaultTier = f.defaultTier;
+  if (typeof f.researchEnabled === 'boolean') next.researchEnabled = f.researchEnabled;
   const patch = {};
   for (const [k, v] of Object.entries(next)) {
     const before = k === 'homeAirport' ? savedAirport : k === 'periods' ? (Array.isArray(s.periods) ? s.periods.map((p) => ({ name: p?.name, start: p?.start, end: p?.end, kind: p?.kind })) : null) : s[k];
@@ -268,6 +270,7 @@ function savedForm(s) {
     start: typeof s.start === 'string' ? s.start : '',
     end: typeof s.end === 'string' ? s.end : '',
     defaultTier: TIERS.includes(s.defaultTier) ? s.defaultTier : 'shoestring',
+    research: s.researchEnabled === true ? 'on' : 'off',
   };
 }
 
@@ -286,6 +289,7 @@ function plannerSettingsForm(state, store, ctx) {
     plannerName: val('plannerName'), ownerName: val('ownerName'), homeCity: val('homeCity'), homeAirport: val('homeAirport'),
     currency: val('currencyPick') === 'other' ? val('currencyOther') : (val('currencyPick') || base.currency),
     start: val('start'), end: val('end'), defaultTier: val('defaultTier'), breaks,
+    researchEnabled: val('research') === 'on',
   });
   const syncWarning = () => { warning.hidden = !settingsChanges(formValues(), s).homeChanged; };
   const input = (id, k, attrs) => {
@@ -352,7 +356,7 @@ function plannerSettingsForm(state, store, ctx) {
     field('ps-airport', 'Home airport code', input('ps-airport', 'homeAirport', { type: 'text', maxlength: '3', autocapitalize: 'characters' }), 'Optional. Three letters, used for flight links.'),
     field('ps-currency', 'Prices are shown in', curSel), other,
     warning,
-    el('h4', {}, 'Dates'),
+    el('h4', {}, 'Program dates'),
     el('div', { class: 'date-pair' },
       field('ps-start', 'Start', input('ps-start', 'start', { type: 'date' })),
       field('ps-end', 'End', input('ps-end', 'end', { type: 'date' }))),
@@ -360,6 +364,8 @@ function plannerSettingsForm(state, store, ctx) {
     el('p', { class: 'muted small' }, 'Breaks and holidays count as free days; exams and busy times don’t.'),
     rowsBox, el('div', {}, addBreak),
     field('ps-tier', 'Default budget tier', tier),
+    el('h4', {}, 'Researched guides'),
+    researchChoice({ name: 'ps-research', on: val('research') === 'on', onChange: (v) => { plan.fields.research = v ? 'on' : 'off'; } }),
     errBox, el('div', { class: 'row' }, save, undo));
   syncWarning();
 

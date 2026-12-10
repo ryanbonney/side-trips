@@ -3,3 +3,6 @@ node_modules/
 .DS_Store
 research/out/
 dist/
+research/runner/out/
+research/runner/guard.log
+research/runner/planner.json

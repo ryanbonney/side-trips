@@ -27,7 +27,9 @@ test('DB_RULES is the exact rules array', () => {
     { path: 'members', read: 'view', write: 'owner' }, { path: 'members/{self}', read: 'view', write: 'interact' },
     { path: 'availability', read: 'view', write: 'owner' }, { path: 'availability/{self}', read: 'view', write: 'interact' },
     { path: 'votes', read: 'view', write: 'owner' }, { path: 'votes/{self}', read: 'view', write: 'interact' },
-    { path: 'trips', read: 'view', write: 'interact' },
+    { path: 'trips', read: 'view', write: 'owner' },
+    { path: 'plans', read: 'view', write: 'owner' }, { path: 'plans/{self}', read: 'view', write: 'interact' },
+    { path: 'going', read: 'view', write: 'owner' }, { path: 'going/{self}', read: 'view', write: 'interact' },
     { path: 'research', read: 'view', write: 'interact' },
     { path: 'guides', read: 'view', write: 'owner' },
     { path: 'destinations', read: 'view', write: 'owner' },
@@ -76,9 +78,9 @@ test('watchAll subscribes once per collection and shares subscriptions', async (
   const b = store.watchAll(() => {});
   await tick();
   assert.deepEqual([...ctl.subscriptions].sort(),
-    ['alts', 'availability', 'backs', 'destinations', 'guides', 'members', 'research', 'schedules', 'settings', 'trips', 'votes']);
+    ['alts', 'availability', 'backs', 'destinations', 'going', 'guides', 'members', 'plans/u1/trips', 'research', 'schedules', 'settings', 'trips', 'votes']);
   a();
-  assert.equal(ctl.listenerCount(), 11);
+  assert.equal(ctl.listenerCount(), 13);
   b();
   assert.equal(ctl.listenerCount(), 0);
 });
@@ -159,18 +161,18 @@ test('fromCache snapshots do not end loading', async () => {
   w.unsub();
 });
 
-test('vote writes only votes/<self>; null removes my vote', async () => {
+test('vote writes only my own records (votes, and going for up/down); null removes my vote', async () => {
   const { ctl, store } = setup('u1');
   ctl.remoteSet('votes/u2', { t1: 'down' });
   const w = await watching(store);
   await store.vote('t1', 'up');
   await store.vote('t2', 'alt');
-  assert.deepEqual(ctl.writes.map((x) => x.path), ['votes/u1', 'votes/u1']);
+  assert.deepEqual(ctl.writes.map((x) => x.path), ['votes/u1', 'going/u1', 'votes/u1']);
   assert.deepEqual(w.get().votes.u1, { t1: 'up', t2: 'alt' });
   await store.vote('t1', null);
   assert.deepEqual(w.get().votes.u1, { t2: 'alt' });
   assert.deepEqual(w.get().votes.u2, { t1: 'down' });
-  assert.ok(ctl.writes.every((x) => x.path === 'votes/u1'));
+  assert.ok(ctl.writes.every((x) => x.path === 'votes/u1' || x.path === 'going/u1'));
   await assert.rejects(store.vote('t1', 'maybe'), TypeError);
   w.unsub();
 });
@@ -183,7 +185,7 @@ test('vote and setDay skip unchanged writes', async () => {
   await store.vote('t9', null);
   await store.setDay('2027-03-24', 'busy');
   await store.setDay('2027-03-24', 'busy');
-  assert.equal(ctl.writes.length, 2);
+  assert.equal(ctl.writes.length, 3, 'one vote, its going record, one day');
   w.unsub();
 });
 
@@ -280,7 +282,7 @@ test('addTrip creates an idea trip with defaults', async () => {
   assert.equal(t.createdBy, 'u1');
   assert.match(t.createdAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.equal(t.draft, undefined);
-  assert.deepEqual(ctl.writes.map((x) => x.path), [`trips/${id}`]);
+  assert.deepEqual(ctl.writes.map((x) => x.path), [`plans/u1/trips/${id}`]);
   const id2 = await store.addTrip({ destId: 'melbourne' });
   assert.equal(w.get().trips[id2].start, null);
   assert.equal(w.get().trips[id2].end, null);
@@ -314,10 +316,11 @@ test('updateTrip allows only the editable keys', async () => {
   await assert.rejects(store.updateTrip(id, { start: '2027-03-23', end: '2027-03-20' }), RangeError);
   await assert.rejects(store.updateTrip('nope', { status: 'planned' }), Error);
   const before = ctl.writes.length;
-  await store.updateTrip(id, { status: 'planned', start: '2027-03-20', end: '2027-03-22', travellers: ['u1', 'u2'], tier: 'mid', tags: ['beach'], destId: 'melbourne' });
+  await assert.rejects(store.updateTrip(id, { travellers: ['u1', 'u2'] }), TypeError);
+  await store.updateTrip(id, { status: 'planned', start: '2027-03-20', end: '2027-03-22', tier: 'mid', tags: ['beach'], destId: 'melbourne' });
   const t = w.get().trips[id];
   assert.equal(t.status, 'planned');
-  assert.deepEqual(t.travellers, ['u1', 'u2']);
+  assert.deepEqual(t.travellers, ['u1']);
   assert.equal(t.createdBy, 'u1');
   assert.equal(ctl.writes.length, before + 1);
   await store.updateTrip(id, { status: 'planned' });
@@ -335,7 +338,7 @@ test('saveDraft stores a valid draft on the trip only', async () => {
   assert.equal(w.get().trips[id].status, 'idea');
   await assert.rejects(store.saveDraft(id, load('guide-researched')), TypeError);
   await assert.rejects(store.saveDraft(id, { kind: 'draft' }), TypeError);
-  assert.ok(ctl.writes.every((x) => x.path.startsWith('trips/')));
+  assert.ok(ctl.writes.every((x) => x.path.startsWith('plans/u1/trips/')));
   w.unsub();
 });
 
@@ -441,11 +444,11 @@ test('saveDraft touches only draft and leaves no stale draft keys', async () => 
   const id = await store.addTrip({ destId: 'melbourne', start: '2027-03-20', end: '2027-03-23' });
   const draft = load('guide-draft');
   // A teammate's edit that this page has not received yet.
-  ctl.hiddenSet(`trips/${id}`, { ...ctl.docs.get(`trips/${id}`), status: 'planned', travellers: ['u1', 'u2'], tier: 'mid',
+  ctl.hiddenSet(`plans/u1/trips/${id}`, { ...ctl.docs.get(`plans/u1/trips/${id}`), status: 'planned', travellers: ['u1', 'u2'], tier: 'mid',
     draft: { ...draft, stale: { a: 1 } } });
   const before = ctl.writes.length;
   await store.saveDraft(id, draft);
-  const t = ctl.docs.get(`trips/${id}`);
+  const t = ctl.docs.get(`plans/u1/trips/${id}`);
   assert.equal(t.status, 'planned');
   assert.deepEqual(t.travellers, ['u1', 'u2']);
   assert.equal(t.tier, 'mid');
@@ -491,13 +494,13 @@ test('one throwing listener does not block the others', async () => {
   } finally { console.error = orig; globalThis.reportError = origReport; }
 });
 
-test('deleteTrip deletes only trips/<id>', async () => {
+test('deleteTrip deletes only the trip itself', async () => {
   const { ctl, store } = setup('u1');
   const w = await watching(store);
   const id = await store.addTrip({ destId: 'melbourne' });
   await store.deleteTrip(id);
   assert.equal(w.get().trips[id], undefined);
-  assert.deepEqual(ctl.writes.map((x) => [x.op, x.path]), [['set', `trips/${id}`], ['delete', `trips/${id}`]]);
+  assert.deepEqual(ctl.writes.map((x) => [x.op, x.path]), [['set', `plans/u1/trips/${id}`], ['delete', `plans/u1/trips/${id}`]]);
   await assert.rejects(store.deleteTrip(''), TypeError);
   w.unsub();
 });

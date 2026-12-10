@@ -11,3 +11,9 @@ test('HANDOFF capabilities match DB_RULES, profile scope and sample images', () 
   assert.deepEqual(caps.user, { scopes: ['profile'] });
   assert.equal(caps.sample.images, true);
 });
+
+test('the research help on setup points to the HANDOFF section that exists', async () => {
+  const { RESEARCH_HELP } = await import('../src/ui/research-choice.js');
+  const section = RESEARCH_HELP.match(/"([^"]+)"/)[1];
+  assert.ok(md.includes(`## ${section}`), section);
+});

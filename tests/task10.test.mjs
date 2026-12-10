@@ -125,3 +125,9 @@ test('originFor: no airport still gives the planner home city (Rome2Rio needs it
   assert.deepEqual(originFor('JFK', { travellers: ['u1'] }, { u1: { homeCity: 'New York', homeAirport: 'JFK' } }, { homeCity: 'Boston', homeAirport: 'BOS' }), { airport: 'JFK', city: 'New York' });
   assert.deepEqual(originFor(null, {}, {}, {}), { airport: null, city: '' });
 });
+
+test('settingsChanges: the research choice saves only when it changes', () => {
+  assert.deepEqual(settingsChanges({ ...formOf(saved), researchEnabled: true }, saved).patch, { researchEnabled: true });
+  assert.deepEqual(settingsChanges({ ...formOf(saved), researchEnabled: false }, { ...saved, researchEnabled: false }).patch, {});
+  assert.deepEqual(settingsChanges({ ...formOf(saved), researchEnabled: false }, { ...saved, researchEnabled: true }).patch, { researchEnabled: false });
+});

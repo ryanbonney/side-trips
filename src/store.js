@@ -2,6 +2,10 @@
 // Suggests, never decides: nothing here writes on its own. Every write is one explicit method
 // call made by a user action. Watching never writes.
 // Guides are read-only from the page. Only the research writer (owner) fills them.
+// Trips belong to whoever proposed them: plans/<uid>/trips/<id>, writable only by that person (and
+// by the planner owner, who uses it only to remove one). Who's going is each person's own record,
+// going/<uid> = { <tripId>: true | false }. Trips saved before this live at trips/<id>, which the
+// rules make owner-only; they are still read, voted on and researched, and never moved.
 import { UNSW_2027, DEFAULT_RANGE, daysIn, nightsBetween } from './dates.js';
 import { validateSchedule, cleanClasses, freeByDefault } from './schedule.js';
 import { validateGuide, TIERS } from './guide.js';
@@ -13,7 +17,9 @@ export const DB_RULES = [
   { path: 'members', read: 'view', write: 'owner' }, { path: 'members/{self}', read: 'view', write: 'interact' },
   { path: 'availability', read: 'view', write: 'owner' }, { path: 'availability/{self}', read: 'view', write: 'interact' },
   { path: 'votes', read: 'view', write: 'owner' }, { path: 'votes/{self}', read: 'view', write: 'interact' },
-  { path: 'trips', read: 'view', write: 'interact' },
+  { path: 'trips', read: 'view', write: 'owner' },
+  { path: 'plans', read: 'view', write: 'owner' }, { path: 'plans/{self}', read: 'view', write: 'interact' },
+  { path: 'going', read: 'view', write: 'owner' }, { path: 'going/{self}', read: 'view', write: 'interact' },
   { path: 'research', read: 'view', write: 'interact' },
   { path: 'guides', read: 'view', write: 'owner' },
   { path: 'destinations', read: 'view', write: 'owner' },
@@ -27,7 +33,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   start: DEFAULT_RANGE.start, end: DEFAULT_RANGE.end, periods: UNSW_2027, defaultTier: 'shoestring', home: 'SYD',
 });
 
-const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs', 'schedules'];
+const COLLECTIONS = ['settings', 'members', 'availability', 'votes', 'trips', 'research', 'guides', 'destinations', 'alts', 'backs', 'schedules', 'going'];
 const SETTINGS_ID = 'main';
 const LOAD_TIMEOUT_MS = 10000;
 export const STATUSES = ['idea', 'planned', 'booked', 'done'];
@@ -35,7 +41,9 @@ export { TIERS };
 // Stored votes. Legacy 'meh' may still be in the db and is read (counted) but never written.
 const VOTES = ['up', 'down', 'alt'];
 const NOTE_MAX = 280;
-const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'travellers', 'tier', 'tags', 'note', 'place'];
+// travellers is set once, to the proposer, by addTrip; after that who's going lives in going/<uid>.
+const TRIP_KEYS = ['destId', 'start', 'end', 'status', 'tier', 'tags', 'note', 'place'];
+const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const SETTINGS_KEYS = ['start', 'end', 'periods', 'defaultTier', 'home', 'setupDone', 'plannerName', 'ownerName', 'homeCity', 'homeAirport', 'currency', 'researchEnabled', 'builtInPlaces'];
 const ME_KEYS = ['displayName', 'homeCity', 'homeAirport'];
 const OPEN_RESEARCH = ['queued', 'researching'];
@@ -147,7 +155,7 @@ function cleanSettingsPatch(patch) {
 function emptyState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
-    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {}, alts: {}, backs: {}, schedules: {},
+    members: {}, availability: {}, votes: {}, trips: {}, research: {}, guides: {}, destinations: {}, alts: {}, backs: {}, schedules: {}, going: {},
   };
 }
 
@@ -186,16 +194,51 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   const failed = Object.fromEntries(COLLECTIONS.map((c) => [c, false]));
   let unsubs = null;
   let timer = null;
+  // Each person's trips: plans/<uid>/trips, one listener per person, added as people show up.
+  const plans = {}; // uid -> { tripId: body }
+  const planDone = {};
+  const planFailed = {};
+  const planUnsubs = new Map();
   let timedOut = false;
   const queues = new Map();
+
+  // Going: base list (the trip's own travellers, i.e. its proposer or an older trip's list), plus
+  // everyone whose going record says true, minus anyone whose says false. Never empty: if that
+  // leaves nobody, the base list stands.
+  function travellersFor(id, t, owner) {
+    const base = strArray(t.travellers) && t.travellers.length ? t.travellers : (owner ? [owner] : []);
+    const set = new Set(base);
+    for (const [uid, g] of Object.entries(data.going)) {
+      if (!isObj(g)) continue;
+      if (g[id] === true) set.add(uid);
+      else if (g[id] === false) set.delete(uid);
+    }
+    return set.size ? [...set] : [...base];
+  }
+
+  // One map of every trip: older ones (legacy: true) first, then each person's (owner: <uid>).
+  // A repeated id keeps the first one found.
+  function allTrips() {
+    const out = {};
+    for (const [id, t] of Object.entries(data.trips)) if (isObj(t)) out[id] = { ...t, legacy: true, travellers: travellersFor(id, t, null) };
+    for (const uid of Object.keys(plans).sort()) {
+      for (const [id, t] of Object.entries(plans[uid])) {
+        if (isObj(t) && !(id in out)) out[id] = { ...t, owner: uid, travellers: travellersFor(id, t, uid) };
+      }
+    }
+    return out;
+  }
+
+  const plansDone = () => Object.values(planDone).every(Boolean);
 
   function snapshotState() {
     const s = emptyState();
     for (const c of COLLECTIONS) if (c !== 'settings') s[c] = { ...data[c] };
+    s.trips = allTrips();
     const stored = data.settings[SETTINGS_ID];
     if (stored) s.settings = { ...DEFAULT_SETTINGS, ...stored };
-    const allDone = COLLECTIONS.every((c) => done[c]);
-    const anyFailed = COLLECTIONS.some((c) => failed[c]);
+    const allDone = COLLECTIONS.every((c) => done[c]) && plansDone();
+    const anyFailed = COLLECTIONS.some((c) => failed[c]) || Object.values(planFailed).some(Boolean);
     s.loading = !!db && !allDone && !timedOut;
     s.couldntLoad = anyFailed || (timedOut && !allDone);
     // Whether settings/main exists, once the settings collection is confirmed. The setup gate
@@ -213,17 +256,41 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   const emit = () => { const s = snapshotState(); for (const cb of listeners) deliver(cb, s); };
 
   function settle() {
-    if (timer && COLLECTIONS.every((c) => done[c])) { clearTimeout(timer); timer = null; }
+    if (timer && COLLECTIONS.every((c) => done[c]) && plansDone()) { clearTimeout(timer); timer = null; }
   }
+
+  // Once per person, for the life of the watch: me, every member, and anyone with a vote or a
+  // going record (so a trip proposed before joining still shows).
+  function watchPlan(uid) {
+    if (typeof uid !== 'string' || !UID_RE.test(uid) || planUnsubs.has(uid)) return;
+    planDone[uid] = false;
+    planFailed[uid] = false;
+    planUnsubs.set(uid, db.collection(`plans/${uid}/trips`).onSnapshot((snap) => {
+      const next = {};
+      for (const d of snap.docs) if (d.exists) next[d.id] = d.data();
+      plans[uid] = next;
+      if (!snap.metadata.fromCache) planDone[uid] = true;
+      settle();
+      emit();
+    }, () => {
+      planFailed[uid] = true;
+      planDone[uid] = true;
+      settle();
+      emit();
+    }));
+  }
+  const PEOPLE = ['members', 'votes', 'going'];
 
   function subscribe() {
     timedOut = false;
     timer = setTimeout(() => { timer = null; timedOut = true; emit(); }, LOAD_TIMEOUT_MS);
     // Once per collection, for the life of the watch. Never re-subscribed from a snapshot or render.
+    if (userId) watchPlan(userId);
     unsubs = COLLECTIONS.map((c) => db.collection(c).onSnapshot((snap) => {
       const next = {};
       for (const d of snap.docs) if (d.exists) next[d.id] = d.data();
       data[c] = next;
+      if (PEOPLE.includes(c)) for (const uid of Object.keys(next)) watchPlan(uid);
       if (!snap.metadata.fromCache) done[c] = true;
       settle();
       emit();
@@ -238,6 +305,9 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   function unsubscribe() {
     if (unsubs) unsubs.forEach((u) => u());
     unsubs = null;
+    for (const u of planUnsubs.values()) u();
+    planUnsubs.clear();
+    for (const k of Object.keys(planDone)) { delete planDone[k]; delete planFailed[k]; delete plans[k]; }
     if (timer) { clearTimeout(timer); timer = null; }
     for (const c of COLLECTIONS) { done[c] = false; failed[c] = false; }
   }
@@ -258,6 +328,34 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (unsubs && done[c] && !failed[c]) return data[c][id];
     const snap = await db.doc(`${c}/${id}`).get();
     return snap.exists ? snap.data() : undefined;
+  }
+
+  // Where a trip lives: { path, base, owner } for a person's trip, { path, base, legacy: true } for
+  // an older one, or null. Uses the live data when it is confirmed; otherwise reads my own and the
+  // older place once (someone else's trip can only be found through the live data).
+  async function readTrip(tripId) {
+    if (unsubs && done.trips && !failed.trips) {
+      if (data.trips[tripId]) return { path: `trips/${tripId}`, base: data.trips[tripId], legacy: true };
+    } else {
+      const snap = await db.doc(`trips/${tripId}`).get();
+      if (snap.exists) return { path: `trips/${tripId}`, base: snap.data(), legacy: true };
+    }
+    for (const uid of Object.keys(plans).sort()) {
+      if (planDone[uid] && !planFailed[uid] && plans[uid][tripId]) return { path: `plans/${uid}/trips/${tripId}`, base: plans[uid][tripId], owner: uid };
+    }
+    if (userId && !(planDone[userId] && !planFailed[userId])) {
+      const snap = await db.doc(`plans/${userId}/trips/${tripId}`).get();
+      if (snap.exists) return { path: `plans/${userId}/trips/${tripId}`, base: snap.data(), owner: userId };
+    }
+    return null;
+  }
+
+  // Only the proposer changes a person's trip. Older trips are left to the db rules (owner-only).
+  async function myTrip(tripId) {
+    const loc = await readTrip(tripId);
+    if (!loc) throw new Error('no-such-trip');
+    if (!loc.legacy && loc.owner !== userId) throw new Error('not-yours');
+    return loc;
   }
 
   // One write at a time per document: each job awaits the previous one to the same path.
@@ -346,26 +444,23 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
 
   const removeSchedule = guard(async () => serial(`schedules/${userId}`, () => db.doc(`schedules/${userId}`).delete()));
 
-  const checkTripId = (tripId) => { if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required'); };
+  // Trip ids become path segments, so only plain ids are accepted.
+  const checkTripId = (tripId) => { if (typeof tripId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(tripId)) throw new TypeError('tripId required'); };
 
-  // Only ever adds or removes my own id, and writes only the travellers field. Never empties the
-  // list: if I'm the only traveller, "Not down" keeps me on it. A missing trip is left alone.
-  function syncTraveller(tripId, join) {
-    return serial(`trips/${tripId}`, async () => {
-      const base = await readDoc('trips', tripId);
-      if (!base) return;
-      const list = strArray(base.travellers) ? base.travellers : [];
-      const has = list.includes(userId);
-      let next;
-      if (join && !has) next = [...list, userId];
-      else if (!join && has && list.length > 1) next = list.filter((x) => x !== userId);
-      else return;
-      await db.doc(`trips/${tripId}`).update({ travellers: next });
+  // I'm going (true) or not (false). Writes only going/<self>; the trip itself is never touched.
+  // A trip never shows nobody going: see travellersFor.
+  const setGoing = guard(async (tripId, on) => {
+    checkTripId(tripId);
+    if (typeof on !== 'boolean') throw new TypeError('on must be true or false');
+    return serial(`going/${userId}`, async () => {
+      const base = (await readDoc('going', userId)) || {};
+      if (base[tripId] === on) return;
+      await db.doc(`going/${userId}`).set({ ...base, [tripId]: on });
     });
-  }
+  });
 
-  // null removes my vote for that trip. 'up' also puts me on the trip's travellers; 'down' takes
-  // me off (never leaving it empty). Those are the only automated travellers changes.
+  // null removes my vote for that trip. 'up' also marks me going; 'down' marks me not going.
+  // Those are the only automated going changes.
   const vote = guard(async (tripId, value) => {
     checkTripId(tripId);
     if (value !== null && !VOTES.includes(value)) throw new TypeError("vote must be 'up', 'down', 'alt' or null");
@@ -375,7 +470,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       if (value === null) delete next[tripId]; else next[tripId] = value;
       await db.doc(`votes/${userId}`).set(next);
     });
-    if (value === 'up' || value === 'down') await syncTraveller(tripId, value === 'up');
+    if (value === 'up' || value === 'down') await setGoing(tripId, value === 'up');
   });
 
   // My counter-suggestion for a trip: new dates, another place, or both. Replaces any earlier one.
@@ -386,7 +481,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (destId != null) { checkDestId(destId); checkPlace(destId, place); } else if (place != null) throw new TypeError('place is only for custom trips');
     if (start == null && destId == null) throw new TypeError('suggest new dates, another place, or both');
     const cleanNote = note == null ? '' : checkNote(note);
-    if (!(await readDoc('trips', tripId))) throw new Error('no-such-trip');
+    if (!(await readTrip(tripId))) throw new Error('no-such-trip');
     const alt = { start: start ?? null, end: end ?? null, destId: destId ?? null, note: cleanNote, createdAt: nowIso() };
     if (destId === CUSTOM_ID) alt.place = cleanCustomPlace(place);
     return serial(`alts/${userId}`, async () => {
@@ -460,7 +555,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (place != null) trip.place = place;
     checkTripFields(trip);
     if (trip.place) trip.place = cleanCustomPlace(trip.place);
-    const ref = db.collection('trips').doc();
+    const ref = db.collection(`plans/${userId}/trips`).doc();
     await serial(ref.path, () => ref.set(trip));
     return ref.id;
   });
@@ -470,16 +565,16 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     const bad = Object.keys(patch).filter((k) => !TRIP_KEYS.includes(k));
     if (bad.length) throw new TypeError(`not editable: ${bad.join(', ')}`);
     if (typeof patch.note === 'string') patch = { ...patch, note: checkNote(patch.note) };
-    return serial(`trips/${tripId}`, async () => {
-      const base = await readDoc('trips', tripId);
-      if (!base) throw new Error('no-such-trip');
+    checkTripId(tripId);
+    return serial(`trip:${tripId}`, async () => {
+      const { path, base } = await myTrip(tripId);
       const next = { ...base, ...patch };
       // A missing or null place counts as no place. Moving off 'custom' drops the trip's own place.
       // Only ever update() the changed fields, so a teammate's concurrent edit isn't overwritten.
       if (next.place == null || (next.destId !== CUSTOM_ID && 'destId' in patch && patch.place == null)) next.place = null;
       checkTripFields(next);
       if (next.place) next.place = cleanCustomPlace(next.place);
-      const ref = db.doc(`trips/${tripId}`);
+      const ref = db.doc(path);
       const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => (k in patch || (k === 'place' && v === null)) && !same(base[k], v)));
       if (!Object.keys(changed).length) return;
       if (changed.place && base.place != null) {
@@ -500,11 +595,11 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
     if (!guide || guide.kind !== 'draft') throw new TypeError("guide kind must be 'draft'");
     const v = validateGuide(guide);
     if (!v.ok) throw new TypeError(`invalid draft: ${v.errors[0]}`);
-    return serial(`trips/${tripId}`, async () => {
-      const base = await readDoc('trips', tripId);
-      if (!base) throw new Error('no-such-trip');
+    checkTripId(tripId);
+    return serial(`trip:${tripId}`, async () => {
+      const { path, base } = await myTrip(tripId);
       if (same(base.draft, guide)) return;
-      const ref = db.doc(`trips/${tripId}`);
+      const ref = db.doc(path);
       // Always clear: our snapshot may be behind a draft someone else just saved.
       await ref.update({ draft: null });
       await ref.update({ draft: JSON.parse(JSON.stringify(guide)) });
@@ -512,7 +607,8 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   const requestResearch = guard(async (tripId) => {
-    if (!(await readDoc('trips', tripId))) throw new Error('no-such-trip');
+    const loc = await readTrip(tripId);
+    if (!loc) throw new Error('no-such-trip');
     // get-then-set is not atomic. The race is benign here: the page writes only when it read
     // done/failed/absent, and the research writer never touches a request in those states. It
     // moves queued -> researching -> done|failed with a version-pinned update (if_version), so a
@@ -522,16 +618,20 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
       const ref = db.doc(`research/${tripId}`);
       const snap = await ref.get();
       if (snap.exists && OPEN_RESEARCH.includes(snap.data().state)) return 'already-open';
-      await ref.set({ state: 'queued', requestedBy: userId, requestedAt: nowIso() });
+      // owner tells the research job where the trip lives (plans/<owner>/trips/<id>); older trips have none.
+      await ref.set({ state: 'queued', requestedBy: userId, requestedAt: nowIso(), ...(loc.owner ? { owner: loc.owner } : {}) });
       return 'queued';
     });
   });
 
-  // Deletes trips/<id> only. DB_RULES make trips writable at 'interact', and the db can't tell a
-  // delete from any other write, so "only the owner deletes" is enforced in the UI alone.
+  // Deletes the trip where it lives. The db rules allow it for the proposer and the planner owner.
   const deleteTrip = guard(async (tripId) => {
-    if (typeof tripId !== 'string' || !tripId) throw new TypeError('tripId required');
-    return serial(`trips/${tripId}`, () => db.doc(`trips/${tripId}`).delete());
+    checkTripId(tripId);
+    return serial(`trip:${tripId}`, async () => {
+      const loc = await readTrip(tripId);
+      if (!loc) return;
+      await db.doc(loc.path).delete();
+    });
   });
 
   // Owner-only by DB_RULES. Validated here before any write; the UI deletes only unused destinations.
@@ -638,7 +738,7 @@ export function createStore(db, userId, { rand = randomSuffix } = {}) {
   });
 
   return {
-    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, setSchedule, removeSchedule, vote, suggestAlt, withdrawAlt, backAlt, useAlt, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
+    completeSetup, readOnly, watchAll, joinGroup, updateMe, setDay, setSchedule, removeSchedule, vote, setGoing, suggestAlt, withdrawAlt, backAlt, useAlt, addTrip, updateTrip, deleteTrip, saveDraft, requestResearch, updateSettings,
     addDestination, updateDestination, hideDestination, deleteDestination,
   };
 }

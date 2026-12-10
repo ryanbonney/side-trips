@@ -218,12 +218,15 @@ export function priceHint(price) {
   return typeof price === 'string' && price.trim() ? `Price hint: ${price}` : '';
 }
 
-/** "Researched 19 Nov 2026" / "Draft 19 Nov 2026" from generatedAt (Sydney time); kind only when the date is unreadable. */
-export function guideHeader(guide) {
+/**
+ * "Researched 19 Nov 2026" / "Draft 19 Nov 2026" from generatedAt, in the viewer's own time zone
+ * (timeZone is for tests); kind only when the date is unreadable.
+ */
+export function guideHeader(guide, timeZone = undefined) {
   const kind = guide?.kind === 'researched' ? 'Researched' : 'Draft';
   const t = typeof guide?.generatedAt === 'string' ? Date.parse(guide.generatedAt) : NaN;
   if (Number.isNaN(t)) return kind;
-  const date = new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Sydney' });
+  const date = new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', ...(timeZone ? { timeZone } : {}) });
   return `${kind} ${date}`;
 }
 
@@ -296,9 +299,24 @@ export function altBackerIds(entry) {
 }
 
 /** "Use this" is offered to the trip's suggester and the planner owner only. */
+/**
+ * Who may change a trip: its proposer (owner, from where the store found it). Older trips
+ * (legacy) are owner-only by the db rules. The planner owner never edits someone else's trip.
+ */
+export function canEditTrip(trip, uid, isOwner) {
+  if (!uid || !trip) return false;
+  if (trip.legacy === true) return isOwner === true;
+  return typeof trip.owner === 'string' && trip.owner === uid;
+}
+
+/** Who may remove a trip: whoever may edit it, and the planner owner (to tidy up). */
+export function canDeleteTrip(trip, uid, isOwner) {
+  return canEditTrip(trip, uid, isOwner) || (isOwner === true && !!uid && !!trip);
+}
+
+/** "Use this" changes the trip, so it follows canEditTrip. */
 export function canUseAlt(trip, uid, isOwner) {
-  if (isOwner === true) return true;
-  return !!(uid && typeof trip?.createdBy === 'string' && trip.createdBy === uid);
+  return canEditTrip(trip, uid, isOwner);
 }
 
 /** The Suggest-something-else form: a message to show, or null when it can be saved. */

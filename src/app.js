@@ -186,6 +186,9 @@ export function boot() {
     }
     renderTabs();
     const mod = VIEWS[route] || calendar;
+    // A redraw on the same tab (a vote, a save) keeps the reader's place: clearing the view
+    // shrinks the page for a moment, which would otherwise drop the scroll back to the top.
+    const keepY = route === lastRoute ? (globalThis.scrollY || 0) : 0;
     clear(view);
     view.dataset.route = route;
     try {
@@ -196,6 +199,7 @@ export function boot() {
       if (typeof globalThis.reportError === 'function') globalThis.reportError(e); else console.error(e);
     }
     if (route !== lastRoute) { lastRoute = route; globalThis.scrollTo?.(0, 0); }
+    else if (keepY) globalThis.scrollTo?.(0, keepY);
   }
 
   // No auto-join: joining is a write, so it only happens when the person taps
