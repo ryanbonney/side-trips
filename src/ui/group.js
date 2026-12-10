@@ -3,6 +3,7 @@
 // settings and places here; the legacy Sydney planner keeps its semester-dates form. Everyone
 // else sees the dates read-only. Writes only on Save (or a place's Hide / Delete / Add tap).
 import { researchChoice } from './research-choice.js';
+import { PHOTO_CREDITS } from '../photos.js';
 import { el, clear, toast, inlineError } from './dom.js';
 import { nightsBetween } from '../dates.js';
 import { CURRENCIES, normaliseAirport } from '../config.js';
@@ -95,6 +96,8 @@ export function settingsChanges(form, saved) {
     if (!same) patch[k] = v;
   }
   if ('homeAirport' in patch) patch.home = homeAirport || '';
+  // A new home city makes the saved map centre wrong: clear it rather than look it up again.
+  if ('homeCity' in patch && (s.homeLat != null || s.homeLng != null)) { patch.homeLat = null; patch.homeLng = null; }
   return { patch, problems, homeChanged };
 }
 
@@ -385,8 +388,21 @@ function plannerSettingsForm(state, store, ctx) {
   return form;
 }
 
+/** Source and licence of each built-in place photo; nothing while only drawn placeholders are in use. */
+function photoCredits() {
+  if (!PHOTO_CREDITS.length) return null;
+  return el('details', { class: 'card photo-credits' },
+    el('summary', {}, 'Photo credits'),
+    el('ul', { class: 'plain small' }, PHOTO_CREDITS.map((c) => el('li', {},
+      el('a', { href: c.source }, c.title), ` by ${c.author} · ${c.licence}`))));
+}
+
 export function render(root, state, store, ctx) {
   latest = { root, state, store, ctx };
+  try { renderGroup(root, state, store, ctx); } finally { const c = photoCredits(); if (c) root.append(c); }
+}
+
+function renderGroup(root, state, store, ctx) {
   const idInfo = myId(ctx.user);
   const ownerInfo = owner(ctx.user);
   const marker = el('h2', {}, 'Group');

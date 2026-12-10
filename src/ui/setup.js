@@ -8,6 +8,7 @@ import { CURRENCIES, normaliseAirport } from '../config.js';
 import { nightsBetween } from '../dates.js';
 import { TAGS, fromSuggestion, buildPlacesPrompt } from '../places.js';
 import { formatRange } from '../budget.js';
+import { lookUpHome } from './place-picker.js';
 import { scale } from '../destinations.js';
 
 export const BREAK_KINDS = ['break', 'holiday', 'exams', 'busy'];
@@ -420,7 +421,10 @@ async function finish(store, ctx, refresh) {
   const name = txt(form.name);
   try {
     if (!d.savedSettings) {
+      // Map centre for the new planner; setup still finishes without it.
+      const at = await lookUpHome(txt(form.city), normaliseAirport(form.airport), ctx.sample);
       await store.completeSetup({
+        ...(at ? { homeLat: at.lat, homeLng: at.lng } : {}),
         plannerName: plannerTitle(form), ownerName: name, homeCity: txt(form.city),
         homeAirport: normaliseAirport(form.airport), currency: form.currency.trim().toUpperCase(), researchEnabled: d.research === true,
         start: form.start, end: form.end,

@@ -3,7 +3,7 @@
 // (sample.json) for its details; the answer is untrusted and goes through fromCityAnswer. Nothing
 // here writes: the trip is only created by the form's own Suggest tap. Typed text is set as text only.
 import { el, clear } from './dom.js';
-import { buildCityPrompt, fromCityAnswer, CUSTOM_ID } from '../places.js';
+import { buildCityPrompt, fromCityAnswer, CUSTOM_ID, buildHomePrompt, cleanCoords } from '../places.js';
 import { budgetSummary, formatMins, nightsText, NO_ESTIMATE } from './trip-logic.js';
 
 export const PICKER_MAX = 8;
@@ -119,6 +119,15 @@ export function lookUpCity(name, config, sample, timeoutMs = LOOKUP_TIMEOUT_MS) 
       .then((ans) => fromCityAnswer(ans, String(name).trim(), currency) || nameOnly(), () => { lookups.delete(key); return nameOnly(); }));
   }
   return withTimeout(lookups.get(key), timeoutMs, nameOnly());
+}
+
+/** The home city's {lat, lng} from Claude, or null (no sampling, a bad answer, an error, or no answer in time). */
+// Setup waits for this before saving, so it gets a shorter wait than a typed-city lookup.
+export const HOME_LOOKUP_TIMEOUT_MS = 8000;
+export function lookUpHome(city, airport, sample, timeoutMs = HOME_LOOKUP_TIMEOUT_MS) {
+  if (!sample || typeof sample.json !== 'function') return Promise.resolve(null);
+  const ask = Promise.resolve().then(() => sample.json(buildHomePrompt(city, airport))).then((a) => cleanCoords(a), () => null);
+  return withTimeout(ask, timeoutMs, null);
 }
 
 let seq = 0;

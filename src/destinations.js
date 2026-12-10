@@ -31,10 +31,23 @@ function dest(id, name, region, country, iata, ground, travelMins, minNights, ta
       nightlife: scale(base.nightlife, m.nightlife),
     };
   }
-  return { id, name, region, country, iata, ground, travelMins, minNights, tags, searchName, bands };
+  const at = COORDS[id];
+  const out = { id, name, region, country, iata, ground, travelMins, minNights, tags, searchName, bands };
+  return at ? { ...out, lat: at[0], lng: at[1] } : out;
 }
 
 const stay = (s, m, c) => ({ shoestring: s, mid: m, comfort: c });
+
+// Map positions [lat, lng]: the town or city a trip there usually centres on.
+const COORDS = {
+  'blue-mountains': [-33.71, 150.31], 'hunter-valley': [-32.79, 151.29], 'jervis-bay': [-35.04, 150.67],
+  'port-stephens': [-32.72, 152.14], newcastle: [-32.93, 151.78], canberra: [-35.28, 149.13],
+  'byron-bay': [-28.64, 153.61], 'gold-coast': [-28.0, 153.43], brisbane: [-27.47, 153.03], noosa: [-26.39, 153.09],
+  melbourne: [-37.81, 144.96], 'great-ocean-road': [-38.54, 143.97], 'hobart-tasmania': [-42.88, 147.33],
+  adelaide: [-34.93, 138.6], 'cairns-gbr': [-16.92, 145.77], whitsundays: [-20.27, 148.72], uluru: [-25.34, 131.04],
+  perth: [-31.95, 115.86], auckland: [-36.85, 174.76], queenstown: [-45.03, 168.66], rotorua: [-38.14, 176.25],
+  wellington: [-41.29, 174.78], fiji: [-17.8, 177.42], bali: [-8.65, 115.22], tokyo: [35.68, 139.69], singapore: [1.35, 103.82],
+};
 
 export const DESTINATIONS = [
   dest('blue-mountains', 'Blue Mountains', 'NSW', 'AU', null, 'train', 120, 0, ['nature', 'adventure', 'chill'], 'Blue Mountains, Australia',

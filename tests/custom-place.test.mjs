@@ -234,3 +234,13 @@ test('fromCityAnswer trims spaced input and always returns a valid place', () =>
     assert.equal(validateCustomPlace(r).ok, true, JSON.stringify(obj));
   }
 });
+
+test('a typed city keeps good coordinates and drops bad ones', () => {
+  const good = fromCityAnswer(answer({ lat: 38.72, lng: -9.14 }), 'Lisbon', 'AUD');
+  assert.equal(good.lat, 38.72); assert.equal(good.lng, -9.14);
+  assert.equal(validateCustomPlace(good).ok, true);
+  const bad = fromCityAnswer(answer({ lat: 'x', lng: -9.14 }), 'Lisbon', 'AUD');
+  assert.ok(bad); assert.equal('lat' in bad, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, lat: 38.72 }).ok, false);
+  assert.equal(validateCustomPlace({ ...nameOnly, lat: 38.72, lng: -9.14 }).ok, true);
+});

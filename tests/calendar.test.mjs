@@ -30,3 +30,49 @@ test('kindOn prefers holiday over teaching', () => {
   assert.equal(kindOn('2027-03-02', UNSW_2027), 'teaching');
   assert.equal(isDate('2027-02-30'), false);
 });
+
+// ---- Free stretches (my free days joined into runs) ----
+import { freeRuns, pillEnds, stretchFriendsText } from '../src/ui/calendar.js';
+import { daysIn as daysIn2 } from '../src/dates.js';
+
+const FREE_RUN = new Set(['2027-03-27', '2027-03-28', '2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02']);
+const freeD = (d) => FREE_RUN.has(d);
+
+test('freeRuns joins free days across week and month edges', () => {
+  assert.deepEqual(freeRuns(daysIn2('2027-03-25', '2027-04-03'), freeD), [{ start: '2027-03-27', end: '2027-04-02', days: 7 }]);
+});
+
+test('freeRuns keeps single free days as one-day runs', () => {
+  assert.deepEqual(freeRuns(['2027-03-01', '2027-03-02', '2027-03-03'], (d) => d !== '2027-03-02'),
+    [{ start: '2027-03-01', end: '2027-03-01', days: 1 }, { start: '2027-03-03', end: '2027-03-03', days: 1 }]);
+});
+
+test('pillEnds breaks a run at the week edge', () => {
+  const wk = ['2027-03-22', '2027-03-23', '2027-03-24', '2027-03-25', '2027-03-26', '2027-03-27', '2027-03-28'];
+  const ends = pillEnds(wk, freeD);
+  assert.equal(ends[4], null);
+  assert.deepEqual(ends[5], { s: true, e: false });
+  assert.deepEqual(ends[6], { s: false, e: true });
+  const next = pillEnds(['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-04-03', null], freeD);
+  assert.deepEqual(next[0], { s: true, e: false });
+  assert.deepEqual(next[4], { s: false, e: true });
+  assert.equal(next[6], null);
+});
+
+test('stretchFriendsText reads naturally with no or few friends', () => {
+  assert.equal(stretchFriendsText(0, 0), 'just you');
+  assert.equal(stretchFriendsText(0, 4), 'no friends free the whole time');
+  assert.equal(stretchFriendsText(1, 4), '1 friend free the whole time');
+  assert.equal(stretchFriendsText(3, 4), '3 friends free the whole time');
+});
+
+test('nextFreeRun finds my next 2+ day stretch from today', async () => {
+  const { nextFreeRun } = await import('../src/ui/calendar.js');
+  const state = {
+    settings: { start: '2027-03-01', end: '2027-03-31', periods: [] },
+    availability: { u1: { overrides: { '2027-03-06': 'busy', '2027-03-07': 'busy' } } },
+  };
+  // Weekends are free by default; the first weekend is marked busy, so the next stretch is 13–14 Mar.
+  assert.deepEqual(nextFreeRun(state, 'u1', '2027-03-02'), { start: '2027-03-13', end: '2027-03-14', days: 2 });
+  assert.equal(nextFreeRun(state, 'u1', '2027-04-02'), null);
+});

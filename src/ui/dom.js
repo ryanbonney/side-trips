@@ -25,6 +25,24 @@ function append(node, child) {
   node.appendChild(doc().createTextNode(String(child)));
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * svg(tag, attrs, ...children): an SVG element for the map. Same refusals as el(): no on<event>,
+ * style, href or namespaced attributes (so no links or scripts); strings become text nodes.
+ */
+export function svg(tag, attrs, ...children) {
+  const node = doc().createElementNS(SVG_NS, tag);
+  for (const [rawKey, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    const k = String(rawKey).toLowerCase();
+    if (k.startsWith('on') || k === 'style' || k === 'href' || k.includes(':')) continue;
+    node.setAttribute(rawKey, String(v));
+  }
+  append(node, children);
+  return node;
+}
+
 /**
  * el(tag, attrs, ...children). Strings become text nodes. `on<event>` attrs
  * must be functions (strings are dropped). `href`/`src` pass through

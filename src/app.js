@@ -14,9 +14,9 @@ import * as find from './ui/find.js';
 import * as trip from './ui/trip.js';
 import * as group from './ui/group.js';
 import * as setup from './ui/setup.js';
-import { plannerConfig, gateFor, subtitleFor, capsGate, NO_DB_MESSAGE } from './config.js';
+import { plannerConfig, gateFor, headerStatus, capsGate, NO_DB_MESSAGE } from './config.js';
 import { placesFor, placeLookup } from './places.js';
-import { owner } from './ui/me.js';
+import { owner, myId } from './ui/me.js';
 
 const VIEWS = { calendar, ideas, find, trips: trip, trip, group };
 // Which tab is lit for each route (#trip/<id> belongs to Trips).
@@ -133,7 +133,17 @@ export function boot() {
     const name = gate === 'loading' || gate === 'error' || gate === 'no-db' ? 'Side Trips' : config.plannerName;
     if (brand) brand.textContent = name;
     if (brandSub) {
-      const sub = gate === 'app' ? subtitleFor(config, state?.settings?.start, state?.settings?.end) : '';
+      let sub = '';
+      if (gate === 'app') {
+        // Friends and my next free stretch once the viewer's id is known (a later render fills them in).
+        const uid = myId(ctx.user).value;
+        const member = !!(uid && state?.members?.[uid]);
+        sub = headerStatus({
+          config, start: state?.settings?.start, end: state?.settings?.end,
+          friendCount: Object.keys(state?.members || {}).filter((id) => id !== uid).length,
+          nextRun: member ? calendar.nextFreeRun(state, uid) : null,
+        });
+      }
       brandSub.textContent = sub;
       brandSub.hidden = !sub;
     }

@@ -11,10 +11,14 @@ import {
   comingWeekend, checkDates, formatMins, nightsText, votesByDest, TIERS, TIER_LABEL, SORTS, TAGS, tierOf,
 } from './trip-logic.js';
 import { segmented } from './trip-parts.js';
+import { mapView } from './map-view.js';
+import { photoImg, photoFor } from '../photos.js';
+import { osmLink } from '../links.js';
+import { cleanCoords } from '../places.js';
 
 // Kept across re-renders. paramsKey remembers which hash params were last adopted, so a new
 // "Plan a trip for these dates" from the calendar replaces the inputs but a re-render does not.
-const ui = { start: null, end: null, tier: null, sort: 'group', people: null, confirm: null, busy: false, paramsKey: null };
+const ui = { start: null, end: null, tier: null, sort: 'group', people: null, confirm: null, busy: false, paramsKey: null, highlight: null };
 
 // Async work redraws with the latest render's arguments, never a stale closure's.
 let latest = null;
@@ -106,20 +110,38 @@ export function render(root, state, store, ctx) {
       .catch((e) => { ui.busy = false; ctx.reportError(e); rerender(); });
   };
 
+  // The map: home plus every place that fits these dates. Tapping a pin highlights its card.
+  const scrollTo = (sel) => setTimeout(() => root.querySelector?.(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 0);
+  const map = mapView({
+    home: ctx.config?.home, places: rows.map((r) => r.dest), selectedId: ui.highlight,
+    pinPhoto: (p) => photoImg(photoFor(p)),
+    onPick: (id) => { ui.highlight = id; rerender(); scrollTo(`[data-dest="${CSS.escape(id)}"]`); },
+  });
+  if (map) root.append(map);
+
   root.append(el('ul', { class: 'plain dest-list' }, rows.map(({ dest, total, freeCount: f, votes }) => {
     const how = dest.iata ? 'Fly' : dest.ground === 'train' ? 'Train' : dest.ground === 'bus' ? 'Bus' : 'Drive';
     const asking = ui.confirm === dest.id;
-    return el('li', { class: asking ? 'card dest asking' : 'card dest' },
+    const lit = ui.highlight === dest.id;
+    return el('li', { class: ['card dest ticket', asking ? 'asking' : '', lit ? 'lit' : ''].filter(Boolean).join(' '), 'data-dest': dest.id },
+      el('div', { class: 'dest-photo', 'aria-hidden': 'true' }, photoImg(photoFor(dest)), el('span', { class: 'dest-photo-name' }, dest.name)),
       el('button', {
         type: 'button', class: 'dest-main', 'aria-expanded': asking ? 'true' : 'false',
         disabled: ctx.viewOnly, onclick: () => { ui.confirm = asking ? null : dest.id; rerender(); },
       },
-      el('span', { class: 'dest-name' }, dest.name, el('span', { class: 'muted small' }, ` · ${dest.region}`)),
-      el('span', { class: 'dest-cost' }, `${formatRange(total, currency)} pp`),
-      el('span', { class: 'muted small dest-meta' },
-        `${how} · about ${formatMins(dest.travelMins)}`,
-        memberIds.length ? ` · ${f} of ${memberIds.length} free` : '',
-        votes ? ` · votes ${votes > 0 ? '+' : ''}${votes}` : '')),
+      el('span', { class: 'dest-name' }, el('span', { class: 'sr-only' }, `${dest.name}, `), dest.region),
+      el('span', { class: 'dest-cost data' }, `${formatRange(total, currency)} pp`)),
+      // Ticket stub: how you get there, how long, who's free, votes.
+      el('div', { class: 'ticket-data dest-meta' },
+        el('span', {}, `${how} · ${formatMins(dest.travelMins)}`),
+        memberIds.length ? el('span', {}, `${f} of ${memberIds.length} free`) : null,
+        votes ? el('span', {}, `votes ${votes > 0 ? '+' : ''}${votes}`) : null),
+      el('div', { class: 'dest-links small' },
+        map && cleanCoords(dest) ? el('button', {
+          type: 'button', class: 'linkish', 'aria-pressed': lit ? 'true' : 'false',
+          onclick: () => { ui.highlight = dest.id; rerender(); scrollTo('.map-card'); },
+        }, 'Show on map') : null,
+        el('a', { href: osmLink(dest) }, 'Open in map')),
       asking ? el('div', { class: 'confirm', role: 'group', 'aria-label': 'Confirm' },
         el('p', {}, `Create trip to ${dest.name} for these dates?`),
         el('div', { class: 'row' },

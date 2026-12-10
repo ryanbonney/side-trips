@@ -63,3 +63,8 @@ test('ground-only trips keep the same transport across tiers', () => {
     assert.deepEqual(d.bands.comfort.transport, d.bands.shoestring.transport, d.id);
   }
 });
+
+test('every built-in place has map coordinates', async () => {
+  const { cleanCoords } = await import('../src/places.js');
+  for (const d of DESTINATIONS) assert.ok(cleanCoords(d), d.id);
+});

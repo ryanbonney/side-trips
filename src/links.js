@@ -62,3 +62,8 @@ export function mapsLink(placeName, dest) {
     api: 1, query: `${placeName}, ${dest.searchName}`,
   });
 }
+
+/** OpenStreetMap search for a place, opened outside the page for street-level detail. */
+export function osmLink(dest) {
+  return make('https://www.openstreetmap.org', '/search', { query: dest.searchName });
+}

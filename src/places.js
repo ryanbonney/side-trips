@@ -27,6 +27,7 @@ export function validateDestination(d) {
   if (d.country !== undefined && !(typeof d.country === 'string' && d.country.length <= 80)) errors.push('country must be at most 80 characters');
   if (d.currency !== undefined && !(typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency))) errors.push('currency must be 3 capital letters');
   if (d.hidden !== undefined && typeof d.hidden !== 'boolean') errors.push('hidden must be true or false');
+  errors.push(...coordErrors(d));
   if (!isObj(d.bands)) errors.push('bands required');
   else {
     for (const tier of TIER_NAMES) {
@@ -37,6 +38,16 @@ export function validateDestination(d) {
   }
   return { ok: errors.length === 0, errors };
 }
+
+/** {lat, lng} when both are finite numbers in range (lat ±90, lng ±180), else null. */
+export function cleanCoords(o) {
+  if (!isObj(o)) return null;
+  const { lat, lng } = o;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+const coordErrors = (p) => ((p.lat !== undefined || p.lng !== undefined) && !cleanCoords(p) ? ['lat and lng must both be numbers in range'] : []);
 
 const withInvalid = (list, n) => Object.defineProperty(list, 'invalidCount', { value: n, enumerable: false });
 
@@ -97,6 +108,8 @@ export function fromSuggestion(s, currency) {
       iata, ground, travelMins: Math.round(Number(s.travelMins)), minNights: s.minNights, tags: Array.isArray(s.tags) ? s.tags.filter((t) => TAGS.includes(t)) : s.tags,
       searchName: s.searchName, bands, currency,
     };
+    const at = cleanCoords(s);
+    if (at) { d.lat = at.lat; d.lng = at.lng; }
     return validateDestination(d).ok ? d : null;
   } catch { return null; }
 }
@@ -106,9 +119,17 @@ export const PLACES_SCHEMA_TEXT = `Reply with a JSON array only, no prose and no
  "iata": "3-letter airport code or null", "ground": "train" | "bus" | "car" | null (exactly one of iata and ground is set),
  "travelMins": door-to-door minutes from home (1-2000), "minNights": 0-30,
  "tags": any of ${TAGS.join(', ')},
+ "lat": latitude in decimal degrees, "lng": longitude in decimal degrees,
  "shoestring": {"transport": [low, high] per person return, "stayNight": [low, high] per bed, "food": [low, high] per person per day, "activities": [low, high], "nightlife": [low, high]},
  "mid": {"stayNight": [low, high] per whole apartment}, "comfort": {"stayNight": [low, high] per room}}
 Every [low, high] is two numbers with 0 <= low <= high <= ${MAX_PRICE}.`;
+
+/** Asks for the map position of the planner's home city. */
+export function buildHomePrompt(city, airport) {
+  const near = airport ? ` (airport ${airport})` : '';
+  return `Give the map position of the centre of ${city}${near}.
+Reply with ONE JSON object only, no prose and no code fence: {"lat": latitude in decimal degrees, "lng": longitude in decimal degrees}`;
+}
 
 export function buildPlacesPrompt(config) {
   const airport = config?.homeAirport ? ` (airport ${config.homeAirport})` : '';
@@ -120,7 +141,7 @@ ${PLACES_SCHEMA_TEXT}`;
 // ---- Custom per-trip places (destId 'custom'): any typed-in city, stored on the trip itself ----
 
 export const CUSTOM_ID = 'custom';
-const CUSTOM_KEYS = ['name', 'region', 'searchName', 'iata', 'ground', 'travelMins', 'minNights', 'bands', 'tags', 'currency'];
+const CUSTOM_KEYS = ['name', 'region', 'searchName', 'iata', 'ground', 'travelMins', 'minNights', 'bands', 'tags', 'currency', 'lat', 'lng'];
 
 function bandErrors(bands) {
   const errors = [];
@@ -152,6 +173,7 @@ export function validateCustomPlace(p) {
   if (has('bands')) errors.push(...bandErrors(p.bands));
   if (has('tags') && !(Array.isArray(p.tags) && p.tags.length <= TAGS.length && new Set(p.tags).size === p.tags.length && p.tags.every((t) => TAGS.includes(t)))) errors.push('tags must come from the tag list');
   if (has('currency') && !(typeof p.currency === 'string' && /^[A-Z]{3}$/.test(p.currency))) errors.push('currency must be 3 capital letters');
+  errors.push(...coordErrors(p));
   return { ok: errors.length === 0, errors };
 }
 
@@ -175,6 +197,7 @@ export const CITY_SCHEMA_TEXT = `Reply with ONE JSON object only, no prose, no a
  "iata": "3-letter airport code or null", "ground": "train" | "bus" | "car" | null (exactly one of iata and ground is set),
  "travelMins": door-to-door minutes from home (1-2000), "minNights": 0-30,
  "tags": any of ${TAGS.join(', ')},
+ "lat": latitude in decimal degrees, "lng": longitude in decimal degrees,
  "shoestring": {"transport": [low, high] per person return, "stayNight": [low, high] per bed, "food": [low, high] per person per day, "activities": [low, high], "nightlife": [low, high]},
  "mid": {"stayNight": [low, high] per whole apartment}, "comfort": {"stayNight": [low, high] per room}}
 Every [low, high] is two numbers with 0 <= low <= high <= ${MAX_PRICE}.`;
@@ -205,6 +228,7 @@ export function fromCityAnswer(obj, name, currency) {
     }
     const region = isObj(obj) && typeof obj.region === 'string' && obj.region.trim().length <= 80 ? obj.region.trim() : '';
     const searchName = isObj(obj) && text(typeof obj.searchName === 'string' ? obj.searchName.trim() : '', 120) ? obj.searchName.trim() : n;
-    return { name: n, region, searchName };
+    const at = cleanCoords(obj);
+    return at ? { name: n, region, searchName, ...at } : { name: n, region, searchName };
   } catch { return null; }
 }
