@@ -31,6 +31,32 @@ export function fitView(points, width, height, pad = 32, refLng = points[0].lng)
   return { scale, tx: width / 2 - cx * scale, ty: height / 2 - cy * scale, refLng };
 }
 
+/**
+ * A view the user can pan and zoom without losing the map: never zoomed out past one world across
+ * the width (no blank sides), centre kept within half a turn of home and inside the map vertically.
+ */
+export function clampView(view, width, height) {
+  const scale = Math.max(view.scale, width);
+  const k = scale / view.scale;
+  let tx = width / 2 - (width / 2 - view.tx) * k;
+  let ty = height / 2 - (height / 2 - view.ty) * k;
+  const refX = (view.refLng + 180) / 360;
+  const cx = Math.max(refX - 0.5, Math.min(refX + 0.5, (width / 2 - tx) / scale));
+  const cy = Math.max(0, Math.min(1, (height / 2 - ty) / scale));
+  tx = width / 2 - cx * scale;
+  ty = height / 2 - cy * scale;
+  return { ...view, scale, tx, ty };
+}
+
+/** Screen pixels for a point, on whichever copy of the world is nearest the screen centre. */
+export function toScreenNear(view, lng, lat, width) {
+  let [x, y] = toScreen(view, lng, lat);
+  const mid = width / 2;
+  while (x - mid > view.scale / 2) x -= view.scale;
+  while (mid - x > view.scale / 2) x += view.scale;
+  return [x, y];
+}
+
 /** Screen pixels for a point in a view. */
 export function toScreen(view, lng, lat) {
   const [x, y] = project(unwrap(lng, view.refLng), lat);
@@ -52,8 +78,10 @@ export function landPath(view, width, height, rings = LAND) {
     for (const [x, y] of pts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
     const sy0 = by0 * view.scale + view.ty; const sy1 = by1 * view.scale + view.ty;
     if (sy1 < -m || sy0 > height + m) continue;
-    // refLng is within ±180, so a view never reaches more than one turn past either edge.
-    for (const dx of [-1, 0, 1]) {
+    // Draw every whole-turn copy of the ring that the view can reach (pan may cross the antimeridian).
+    const x0 = Math.floor(-view.tx / view.scale) - 1;
+    const x1 = Math.ceil((width - view.tx) / view.scale);
+    for (let dx = x0; dx <= x1; dx += 1) {
       const sx0 = (bx0 + dx) * view.scale + view.tx; const sx1 = (bx1 + dx) * view.scale + view.tx;
       if (sx1 < -m || sx0 > width + m) continue;
       let d = ''; let last = '';

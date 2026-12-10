@@ -61,3 +61,32 @@ test('landPath draws an on-screen ring and skips one far away', () => {
 test('world outline fits the size budget', () => {
   assert.ok(statSync(new URL('../src/world.js', import.meta.url)).size <= 150 * 1024);
 });
+
+// ---- Final review fixes: zoom floor, pan wrap ----
+import { clampView, toScreenNear } from '../src/map.js';
+
+test('clampView never zooms out past one world across the width', () => {
+  const v = clampView({ scale: 50, tx: 0, ty: 0, refLng: 0 }, 600, 360);
+  assert.ok(v.scale >= 600);
+});
+
+test('clampView keeps the centre within half a turn of home after a long pan', () => {
+  const start = fitView([{ lat: 0, lng: 0 }], 600, 360);
+  const world = { ...start, scale: 600, tx: 300 - 0.5 * 600 };
+  const panned = clampView({ ...world, tx: world.tx + 1.5 * 600 }, 600, 360);
+  const centreX = (300 - panned.tx) / panned.scale; // unit-space x at the screen centre
+  assert.ok(Math.abs(centreX - 0.5) <= 0.5 + 1e-9, `centre ${centreX}`);
+});
+
+test('land still draws after panning a full world sideways', () => {
+  const v = clampView({ scale: 600, tx: 300 - 0.5 * 600 + 1.2 * 600, ty: 0, refLng: 0 }, 600, 360);
+  const square = [-1000, -1000, 1000, -1000, 1000, 1000, -1000, 1000];
+  assert.ok(landPath(v, 600, 360, [square]).length > 0);
+});
+
+test('toScreenNear shows a pin on the copy of the world nearest the screen centre', () => {
+  // A world-wide view panned so the centre sits at lng +170: a pin at -175 should appear just right of centre.
+  const v = { scale: 600, tx: 300 - ((170 + 180) / 360) * 600, ty: 0, refLng: 0 };
+  const [x] = toScreenNear(v, -175, 0, 600);
+  assert.ok(x > 300 && x < 330, `x ${x}`);
+});

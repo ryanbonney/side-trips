@@ -156,3 +156,8 @@ test('lookUpHome returns coordinates from Claude, or null when the answer is unu
   assert.equal(await lookUpHome('Lisbon', null, { json: () => new Promise(() => {}) }, 20), null);
   assert.equal(await lookUpHome('Lisbon', null, null), null);
 });
+
+test('setup waits at most 8 s for the home position', async () => {
+  const { HOME_LOOKUP_TIMEOUT_MS } = await import('../src/ui/place-picker.js');
+  assert.ok(HOME_LOOKUP_TIMEOUT_MS <= 8000);
+});

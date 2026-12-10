@@ -3,7 +3,7 @@
 // to zoom; Fit goes back to the starting view. Pins are HTML buttons placed over the SVG so their labels
 // stay readable at any width. Nothing here is fetched: the outline ships in the page.
 import { el, svg } from './dom.js';
-import { fitView, toScreen, landPath } from '../map.js';
+import { fitView, toScreenNear, landPath, clampView } from '../map.js';
 import { cleanCoords } from '../places.js';
 
 const W = 600;
@@ -27,7 +27,7 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
   const points = [...(homeAt ? [homeAt] : []), ...pins.map((x) => x.at)];
   if (!points.length) return null;
 
-  const fit = () => fitView(points, W, H, 36, (homeAt || points[0]).lng);
+  const fit = () => clampView(fitView(points, W, H, 36, (homeAt || points[0]).lng), W, H);
   const key = points.map((q) => `${q.lat},${q.lng}`).join(';');
   if (kept.key !== key) { kept.key = key; kept.view = fit(); }
   let view = kept.view;
@@ -59,7 +59,7 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
     const placed = [];
     const u = unit(); // viewBox units per CSS pixel: overlap is judged on screen, where labels have fixed size
     for (const x of order) {
-      const [px, py] = toScreen(view, x.at.lng, x.at.lat);
+      const [px, py] = toScreenNear(view, x.at.lng, x.at.lat, W);
       const vis = px > -20 && px < W + 20 && py > -10 && py < H + 30;
       x.node.hidden = !vis;
       if (!vis) continue;
@@ -74,9 +74,9 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
 
   // Zoom about a point in viewBox units.
   const zoomAt = (k, cx = W / 2, cy = H / 2) => {
-    const s = Math.max(50, Math.min(MAX_SCALE, view.scale * k));
+    const s = Math.min(MAX_SCALE, view.scale * k);
     const r = s / view.scale;
-    view = { ...view, scale: s, tx: cx - (cx - view.tx) * r, ty: cy - (cy - view.ty) * r };
+    view = clampView({ ...view, scale: s, tx: cx - (cx - view.tx) * r, ty: cy - (cy - view.ty) * r }, W, H);
     kept.view = view; draw();
   };
 
@@ -103,7 +103,7 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
       return;
     }
     const u = unit();
-    view = { ...view, tx: view.tx + (cur.x - prev.x) * u, ty: view.ty + (cur.y - prev.y) * u };
+    view = clampView({ ...view, tx: view.tx + (cur.x - prev.x) * u, ty: view.ty + (cur.y - prev.y) * u }, W, H);
     kept.view = view; draw();
   });
   const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinchD = 0; };
@@ -124,7 +124,10 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
 
   draw();
   // Redraw once the box has a real size, and whenever it changes (labels are judged in screen pixels).
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => draw()).observe(box);
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => { if (!box.isConnected) { ro.disconnect(); return; } draw(); });
+    ro.observe(box);
+  }
   const missing = (places || []).length - pins.length;
   return el('section', { class: 'map-card', 'aria-label': 'Map' }, box,
     missing > 0 ? el('p', { class: 'muted small map-note' }, `${missing} place${missing === 1 ? '' : 's'} without a map position ${missing === 1 ? 'isn’t' : 'aren’t'} shown.`) : null);

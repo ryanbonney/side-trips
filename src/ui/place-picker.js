@@ -122,7 +122,9 @@ export function lookUpCity(name, config, sample, timeoutMs = LOOKUP_TIMEOUT_MS) 
 }
 
 /** The home city's {lat, lng} from Claude, or null (no sampling, a bad answer, an error, or no answer in time). */
-export function lookUpHome(city, airport, sample, timeoutMs = LOOKUP_TIMEOUT_MS) {
+// Setup waits for this before saving, so it gets a shorter wait than a typed-city lookup.
+export const HOME_LOOKUP_TIMEOUT_MS = 8000;
+export function lookUpHome(city, airport, sample, timeoutMs = HOME_LOOKUP_TIMEOUT_MS) {
   if (!sample || typeof sample.json !== 'function') return Promise.resolve(null);
   const ask = Promise.resolve().then(() => sample.json(buildHomePrompt(city, airport))).then((a) => cleanCoords(a), () => null);
   return withTimeout(ask, timeoutMs, null);
