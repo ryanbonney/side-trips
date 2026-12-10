@@ -51,13 +51,14 @@ test('gateFor: needs setup -> owner sees setup, others (or unknown) the not-set-
   assert.equal(gateFor(undefined, true), 'not-set-up');
 });
 
-test('subtitleFor: home city and month span', () => {
+test('subtitleFor: airport code (else city) and month span, in caps', () => {
   const syd = plannerConfig({ home: 'SYD' });
-  assert.equal(subtitleFor(syd, '2027-01-01', '2027-05-31'), 'From Sydney · Jan–May 2027');
+  assert.equal(subtitleFor(syd, '2027-01-01', '2027-05-31'), 'SYD · JAN–MAY 2027');
   const bos = plannerConfig({ setupDone: true, homeCity: 'Boston', homeAirport: 'BOS', currency: 'USD' });
-  assert.equal(subtitleFor(bos, '2026-09-01', '2027-01-15'), 'From Boston · Sep 2026–Jan 2027');
-  assert.equal(subtitleFor(bos, '2027-03-01', '2027-03-20'), 'From Boston · Mar 2027');
-  assert.equal(subtitleFor(bos, 'bad', '2027-03-20'), 'From Boston');
+  assert.equal(subtitleFor(bos, '2026-09-01', '2027-01-15'), 'BOS · SEP 2026–JAN 2027');
+  assert.equal(subtitleFor(bos, '2027-03-01', '2027-03-20'), 'BOS · MAR 2027');
+  assert.equal(subtitleFor(bos, 'bad', '2027-03-20'), 'BOS');
+  assert.equal(subtitleFor({ homeCity: 'Lisbon', homeAirport: null }, '2027-01-05', '2027-01-30'), 'LISBON · JAN 2027');
   assert.equal(subtitleFor(plannerConfig(undefined), '2027-01-01', '2027-05-31'), '');
 });
 

@@ -1,56 +1,71 @@
-/* Layout: one phone-width column (max 40rem) with a sticky header and a
-   tab bar fixed to the bottom edge; wider screens just centre the column.
-   Palette: Sydney ferry green and gold on cool eucalyptus neutrals. */
+/* VOICE: a practical travel companion for students abroad; crisp, upbeat, never fussy.
+   IDEA: a boarding pass. Blue header band, ticket cards with a torn perforation, data in mono caps.
+   COLOUR: sky blue accent on cool off-white; "go" green only for days you're free; gold for holidays.
+   TYPE: Space Grotesk for words, IBM Plex Mono for times, prices, codes, dates and counts.
+   LAYOUT: one phone-width column (max 40rem), sticky blue header, tab bar fixed to the bottom. */
 :root {
-  --bg: #f3f6f4;
+  --bg: #f4f7fb;
   --surface: #ffffff;
-  --fg: #16221d;
-  --muted: #56655e;
-  --line: #d5dfd9;
-  --accent: #17684b;        /* ferry green */
+  --fg: #0f1b2d;
+  --muted: #5b6b80;
+  --line: #d6e0ee;
+  --accent: #1a73e8;        /* sky blue: brand, buttons, pins */
   --accent-fg: #ffffff;
-  --accent-soft: #dcefe6;
-  --gold: #b9830f;          /* ferry gold, used sparingly */
-  --gold-soft: #f7ecd2;
+  --accent-soft: #e3eefd;
+  --free: #0f7b6c;          /* "go" green: my free days */
+  --free-fg: #ffffff;
+  --holiday: #f2b705;
+  --gold: #b9830f;
+  --gold-soft: #fbf1d9;
+  --busy-a: #f2f4f7;
+  --busy-b: #e6eaf0;
+  --header-bg: #1a73e8;
+  --header-fg: #ffffff;
   --warn-bg: #fbf1d9;
   --warn-fg: #5d4306;
   --error-bg: #fbe3e0;
   --error-fg: #8a2318;
-  --toast-bg: #16221d;
-  --toast-fg: #f3f6f4;
+  --toast-bg: #0f1b2d;
+  --toast-fg: #f4f7fb;
 
-  --font-display: "Bricolage Grotesque", "Space Grotesk", system-ui, sans-serif;
-  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   --step--1: 0.8125rem;
   --step-0: 0.9375rem;
   --step-1: 1.125rem;
-  --step-2: 1.5rem;
-  --radius: 10px;
+  --step-2: 1.625rem;
+  --radius: 12px;
   --tabbar-h: 3.75rem;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1613; --surface: #17211c; --fg: #e4ece7; --muted: #9aaba2; --line: #2a3832;
-    --accent: #4fbf8f; --accent-fg: #0b1a13; --accent-soft: #1b3a2d;
-    --gold: #e6b54a; --gold-soft: #3a2f14;
+    --bg: #0b1320; --surface: #121c2c; --fg: #e6edf7; --muted: #93a3b8; --line: #24324a;
+    --accent: #6aa8ff; --accent-fg: #0b1320; --accent-soft: #17294a;
+    --free: #3fbf9f; --free-fg: #06201a; --holiday: #f2c94c;
+    --gold: #e6b54a; --gold-soft: #3a2f14; --busy-a: #141e2e; --busy-b: #1b2738;
+    --header-bg: #10264a; --header-fg: #e6edf7;
     --warn-bg: #3a2f14; --warn-fg: #f3dc9f; --error-bg: #3d1a16; --error-fg: #f5b6ad;
-    --toast-bg: #e4ece7; --toast-fg: #0f1613;
+    --toast-bg: #e6edf7; --toast-fg: #0b1320;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f1613; --surface: #17211c; --fg: #e4ece7; --muted: #9aaba2; --line: #2a3832;
-  --accent: #4fbf8f; --accent-fg: #0b1a13; --accent-soft: #1b3a2d;
-  --gold: #e6b54a; --gold-soft: #3a2f14;
+  --bg: #0b1320; --surface: #121c2c; --fg: #e6edf7; --muted: #93a3b8; --line: #24324a;
+  --accent: #6aa8ff; --accent-fg: #0b1320; --accent-soft: #17294a;
+  --free: #3fbf9f; --free-fg: #06201a; --holiday: #f2c94c;
+  --gold: #e6b54a; --gold-soft: #3a2f14; --busy-a: #141e2e; --busy-b: #1b2738;
+  --header-bg: #10264a; --header-fg: #e6edf7;
   --warn-bg: #3a2f14; --warn-fg: #f3dc9f; --error-bg: #3d1a16; --error-fg: #f5b6ad;
-  --toast-bg: #e4ece7; --toast-fg: #0f1613;
+  --toast-bg: #e6edf7; --toast-fg: #0b1320;
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
+  margin: 0;
   background: var(--bg);
   color: var(--fg);
   font: 400 var(--step-0)/1.5 var(--font-body);
@@ -58,7 +73,7 @@ body {
 }
 body::before {
   content: ""; position: fixed; inset: 0 0 auto;
-  height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg);
+  height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--header-bg);
 }
 
 .wrap {
@@ -70,26 +85,35 @@ body::before {
 
 .app-header {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  background: var(--header-bg); color: var(--header-fg);
 }
 .app-header .wrap {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding-block: 12px 10px; flex-wrap: wrap;
+  display: grid; gap: 2px;
+  padding-block: 14px 14px;
 }
 .brand {
-  margin: 0; font: 700 var(--step-2)/1.1 var(--font-display);
+  margin: 0; font: 700 var(--step-2)/1.05 var(--font-display);
   letter-spacing: -0.01em; text-wrap: balance;
 }
 .brand-sub {
-  margin: 0; color: var(--muted); font-size: var(--step--1);
-  font-variant-numeric: tabular-nums;
+  margin: 0; color: inherit; opacity: 0.85;
+  font: 500 0.75rem/1.4 var(--font-data); letter-spacing: 0.04em;
+}
+
+/* Ticket data: times, prices, codes and counts in mono caps. */
+.data { font-family: var(--font-data); font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.02em; }
+/* A card that reads like a ticket: main part, then a dashed perforation, then the data row. */
+.ticket { padding: 0; gap: 0; overflow: hidden; }
+.ticket-data {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px;
+  padding: 8px 12px; border-top: 2px dashed var(--line);
+  font: 500 0.75rem/1.4 var(--font-data); text-transform: uppercase; color: var(--muted);
 }
 
 main.wrap { padding-block: 16px calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom, 0px)); }
 main.wrap > * + * { margin-top: 16px; }
 .view { display: grid; gap: 16px; min-width: 0; }
-.view h2 { margin: 0; font: 600 var(--step-1)/1.25 var(--font-display); text-wrap: balance; }
+.view h2 { margin: 0; font: 700 var(--step-2)/1.1 var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
 .view p { margin: 0; }
 .muted { color: var(--muted); }
 
@@ -126,11 +150,11 @@ main.wrap > * + * { margin-top: 16px; }
 
 a { color: var(--accent); }
 a, button, input, select, textarea { overflow-wrap: anywhere; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
 button, .button {
   font: 600 var(--step-0)/1.2 var(--font-body);
-  min-height: 44px; padding: 10px 16px; border-radius: var(--radius);
+  min-height: 44px; padding: 10px 16px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer;
 }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
