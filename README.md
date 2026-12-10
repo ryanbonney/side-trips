@@ -8,7 +8,7 @@ budget estimate and a guide. It runs as a claude.ai artifact with a shared datab
 
 Most people should start here: you get your own planner, for your city and your friends.
 
-1. Download [`share/side-trips.html`](https://github.com/ryanbonney/side-trips/raw/main/share/side-trips.html).
+1. Download [`share/side-trips.html`](https://raw.githubusercontent.com/ryanbonney/side-trips/main/share/side-trips.html).
    It's the whole app in one file.
 2. In Claude, attach the file and say: "Publish this as an artifact with the capabilities in
    https://github.com/ryanbonney/side-trips/blob/main/HANDOFF.md".
