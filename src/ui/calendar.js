@@ -103,6 +103,30 @@ export function barsForWeek(week, trips, placeById = byId) {
   return out.sort((a, b) => a.col - b.col || b.span - a.span);
 }
 
+/** Runs of consecutive free dates, in list order (dates are consecutive days, so runs cross weeks and months). */
+export function freeRuns(dates, isFree) {
+  const out = [];
+  let cur = null;
+  for (const d of dates) {
+    if (!isFree(d)) { cur = null; continue; }
+    if (cur) { cur.end = d; cur.days += 1; } else { cur = { start: d, end: d, days: 1 }; out.push(cur); }
+  }
+  return out;
+}
+
+/** Per cell of a week: null when not free, else where the pill starts (s) and ends (e); week edges always close it. */
+export function pillEnds(week, isFree) {
+  const free = week.map((d) => !!d && isFree(d));
+  return free.map((f, i) => (f ? { s: i === 0 || !free[i - 1], e: i === week.length - 1 || !free[i + 1] } : null));
+}
+
+/** 'just you' with no friends in the group, else how many friends are free for the whole stretch. */
+export function stretchFriendsText(minFree, friendCount) {
+  if (!friendCount) return 'just you';
+  if (!minFree) return 'no friends free the whole time';
+  return `${minFree} friend${minFree === 1 ? '' : 's'} free the whole time`;
+}
+
 export function shortDate(date) {
   return new Date(ms(date)).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
