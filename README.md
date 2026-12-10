@@ -4,8 +4,27 @@ A trip planner for a group of friends living somewhere for a semester. Everyone 
 they're free, the group suggests and votes on short trips, and each trip gets booking links, a
 budget estimate and a guide. It runs as a claude.ai artifact with a shared database.
 
+## Make your own copy
+
+Most people should start here: you get your own planner, for your city and your friends.
+
+1. Download [`share/side-trips.html`](https://github.com/ryanbonney/side-trips/raw/main/share/side-trips.html).
+   It's the whole app in one file.
+2. In Claude, attach the file and say: "Publish this as an artifact with the capabilities in
+   https://github.com/ryanbonney/side-trips/blob/main/HANDOFF.md".
+3. Open your new planner and fill in the setup page: your name, home city, dates and a few
+   places to start with.
+4. Press Share and invite your friends as Contributors.
+
+You and your friends each need a claude.ai account. Quick draft guides and place suggestions
+use the Claude account of whoever asks for them. [`HANDOFF.md`](HANDOFF.md) has the details,
+including the optional research job for researched guides.
+
+## The example planner
+
 **Live planner:** https://claude.ai/artifact/CvABQpKBoicLsjddsw3FDS (needs a claude.ai sign-in,
-because each person's free days and votes are saved under their account)
+because each person's free days and votes are saved under their account). This one is the
+author's own Sydney planner, so you can look around but not change it.
 
 The base (commit `2440c1e`) is a Sydney-only planner: a calendar of free days, a fixed list of
 places from Sydney, trip pages with budgets and booking links, and researched guides.
@@ -48,3 +67,8 @@ Where to see it:
 ```
 npm test
 ```
+
+## Rebuilding the hand-off file
+
+`node scripts/bundle.mjs share` rebuilds `share/side-trips.html` from `index.html` and `src/`.
+Commit it with any change to the app, so the download stays current.

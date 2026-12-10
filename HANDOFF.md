@@ -5,7 +5,7 @@ Hi! This is a small trip planner for you and your friends. You pick the dates ev
 ## What you need
 
 - You'll need a claude.ai account; so will your friends.
-- The single file `side-trips.html` that came with this message.
+- The single file `side-trips.html`, from the `share/` folder of https://github.com/ryanbonney/side-trips (or the one that came with this message).
 
 ## Setting it up
 
@@ -36,7 +36,7 @@ Good to know first:
 What the owner needs:
 - The Claude desktop app with Claude Code, on a Mac or PC.
 - Node.js 20 or newer.
-- The Side Trips project folder. It isn't inside `side-trips.html`, so ask whoever sent you this for a copy.
+- The Side Trips project folder: clone https://github.com/ryanbonney/side-trips. It isn't inside `side-trips.html`.
 
 Steps:
 1. Put the Side Trips folder somewhere on your computer and start a Claude Code session in it.
