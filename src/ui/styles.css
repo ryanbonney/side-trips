@@ -208,42 +208,52 @@ input, select, textarea {
 .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
 .trip-swatch { background: var(--accent); border-color: var(--accent); }
 
-.k-teaching { background: var(--surface); }
-.k-orientation { background: var(--bg); }
-.k-study { background: var(--warn-bg); }
-.k-exams, .k-busy { background: var(--error-bg); }
-.k-break { background: var(--accent-soft); }
-.k-holiday { background: var(--gold-soft); }
+.sw-free { background: var(--free); border-color: var(--free); border-radius: 7px; }
+.sw-busy { background: repeating-linear-gradient(135deg, var(--busy-a) 0 3px, var(--busy-b) 3px 6px); }
+.sw-holiday { width: 8px; height: 8px; border-radius: 50%; background: var(--holiday); border: 0; }
 
 .month { display: grid; gap: 6px; min-width: 0; }
-.bands { display: grid; gap: 4px; font-size: var(--step--1); }
-.band { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
-.dow, .days, .bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.dow span { text-align: center; font-size: 0.6875rem; color: var(--muted); }
+.month h3 { font: 700 var(--step-1)/1.2 var(--font-display); }
+.periods { margin: 0; line-height: 1.5; }
+.dow, .bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; row-gap: 4px; }
+.dow span { text-align: center; font: 500 0.6875rem/1.4 var(--font-data); color: var(--muted); text-transform: uppercase; }
 .week { display: grid; gap: 2px; }
 .day {
-  min-height: 44px; min-width: 0; padding: 3px 2px; margin: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  border: 1px solid var(--line); border-radius: 6px; color: var(--fg);
-  font: 600 var(--step--1)/1.1 var(--font-body); position: relative;
+  min-height: 46px; min-width: 0; padding: 4px 2px; margin: 0 1px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 0; border-radius: 10px; color: var(--fg); background: var(--surface);
+  font: 600 var(--step-0)/1.1 var(--font-body); position: relative;
 }
-.day.pad { border: 0; background: transparent; }
-.day.out { color: var(--muted); opacity: 0.5; background: transparent; }
-.day.big { border-color: var(--gold); }
-.day.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
-.day .count {
-  font-size: 0.6875rem; font-weight: 600; padding: 0 5px; border-radius: 999px;
-  background: var(--accent); color: var(--accent-fg); font-variant-numeric: tabular-nums;
+.day .num { font-variant-numeric: tabular-nums; }
+.day.pad { background: transparent; }
+.day.out { color: var(--muted); opacity: 0.4; background: transparent; }
+/* My busy day: hatched, date struck through. */
+.day.busy { background: repeating-linear-gradient(135deg, var(--busy-a) 0 4px, var(--busy-b) 4px 8px); color: var(--muted); }
+.day.busy .num { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+/* My free day: solid green; neighbours join into one pill, rounded only at its ends. */
+.day.free { background: var(--free); color: var(--free-fg); margin: 0; border-radius: 0; }
+.day.free.s { border-top-left-radius: 23px; border-bottom-left-radius: 23px; margin-left: 1px; }
+.day.free.e { border-top-right-radius: 23px; border-bottom-right-radius: 23px; margin-right: 1px; }
+.day.hol::after {
+  content: ""; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--holiday);
 }
-.day .count.zero { background: transparent; color: var(--muted); }
-.day.me-free::after {
-  content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
-  border-radius: 50%; background: var(--accent);
+.day.big:not(.free) { box-shadow: inset 0 0 0 1.5px var(--holiday); }
+.day.sel { outline: 2.5px solid var(--accent); outline-offset: -2.5px; z-index: 1; }
+.day .count { font-size: 0.6875rem; font-weight: 500; line-height: 1; opacity: 0.9; }
+.day .count.zero { opacity: 0.55; }
+
+.stretches h3 { font: 700 var(--step-0)/1.3 var(--font-display); }
+.stretch-list { display: grid; gap: 6px; }
+.stretch {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
+  padding: 8px 10px; border-radius: 10px; background: var(--bg);
 }
-.day.me-busy::after {
-  content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
-  border-radius: 50%; border: 1px solid var(--muted);
-}
+.stretch .data { color: var(--free); }
+.stretch-friends { display: block; }
+button.small-btn { min-height: 36px; padding: 6px 14px; font-size: var(--step--1); }
+.more-stretches summary { cursor: pointer; color: var(--accent); font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 .bars { grid-auto-flow: row dense; }
 .bar {
   min-height: 24px; padding: 2px 6px; border-radius: 6px; min-width: 0;
@@ -272,8 +282,6 @@ input, select, textarea {
 .period-row legend { padding: 0 4px; font-weight: 600; font-size: var(--step--1); }
 .period-row label { display: grid; gap: 2px; min-width: 0; }
 .period-row input { width: 100%; min-width: 0; }
-/* Holiday and study share a soft gold in dark mode; the gold edge tells them apart. */
-.swatch.k-holiday, .band.k-holiday, .day.k-holiday { border-color: var(--gold); border-style: dashed; }
 /* The chosen dates stay in reach while scrolling the months below. */
 .selection {
   position: sticky; z-index: 4;

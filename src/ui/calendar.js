@@ -1,6 +1,6 @@
-// Calendar: a month grid from settings.start to settings.end. Uni periods are
-// background bands coloured by kind, dated trips are bars, and each day shows
-// how many friends are free. Two modes: "Pick dates" (tap start, tap end, then
+// Calendar: a month grid from settings.start to settings.end. My free days are solid green and
+// join into stretches; busy days are hatched and struck through; a small number shows how many
+// friends are free. Uni periods are one quiet line per month; dated trips are bars. Two modes: "Pick dates" (tap start, tap end, then
 // "Plan a trip for these dates") and "Mark my days" (tap toggles my free/busy).
 // Suggests, never decides: the only write is setDay(), on a tap.
 import { el, clear } from './dom.js';
@@ -17,14 +17,14 @@ const KIND_ORDER = ['holiday', 'break', 'exams', 'busy', 'study', 'orientation',
 const KIND_LABEL = {
   teaching: 'Teaching', orientation: 'O-Week', study: 'Study period', exams: 'Exams', busy: 'Busy', break: 'Break', holiday: 'Public holiday',
 };
-// Kinds that get a k-<kind> class. Anything else is drawn plain (class names only from this list).
-const KIND_CLASS = new Set(KIND_ORDER);
 
 /** The legend and band label for a period kind. */
 export const kindLabel = (k) => KIND_LABEL[k] || String(k);
-const kindClass = (k) => (KIND_CLASS.has(k) ? `k-${k}` : '');
 const MAX_DAYS = 400;
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const pad2 = (n) => String(n).padStart(2, '0');
+/** Today's date in local time, as YYYY-MM-DD. */
+const localToday = () => { const t = new Date(); return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`; };
 
 // Kept across re-renders (state updates re-render the view).
 const ui = { mode: null, couldMark: false, start: null, end: null, trips: 'all' }; // trips: 'all' | 'mine'
@@ -157,15 +157,19 @@ export function render(root, state, store, ctx) {
   const mine = state?.availability?.[uid]?.overrides || {};
   const mySchedule = state?.schedules?.[uid];
   const amFree = (d) => (mine[d] === 'free' || (mine[d] === undefined && freeByDefault(d, periods, mySchedule)));
+  // Friends = the other members; the count on each day leaves the viewer out.
+  const friendIds = memberIds.filter((id) => id !== uid);
+  const friendCount = friendIds.length;
+  const friendsFree = freeCountByDate({ ...state, settings: { start, end } }, periods, friendIds);
 
   const rerender = () => { clear(root); render(root, state, store, ctx); };
   const marker = el('h2', {}, 'Calendar');
   root.append(marker);
 
   root.append(el('p', { class: 'muted' },
-    memberIds.length
-      ? `Numbers show how many of the ${memberIds.length} in the group are free that day.`
-      : 'Dates and breaks for your planner. Free-day counts show up once friends join.'));
+    canMark
+      ? (friendCount ? 'Green days are when you’re free. The small number is how many friends are free too.' : 'Green days are when you’re free. Friends’ free days show up once they join.')
+      : (friendCount ? 'Numbers show how many people in the group are free that day.' : 'Dates and breaks for your planner. Free-day counts show up once friends join.')));
 
   if (canJoin(state, ctx, uid)) root.append(joinCard(store, ctx, 'Join to mark the days you’re free and plan trips with the group.'));
 
@@ -210,10 +214,39 @@ export function render(root, state, store, ctx) {
   }
 
   // Legend
-  const kindsShown = KIND_ORDER.filter((k) => periods.some((p) => p.kind === k));
+  const hasHoliday = periods.some((p) => p.kind === 'holiday');
   root.append(el('ul', { class: 'legend plain', 'aria-label': 'Key' },
-    kindsShown.map((k) => el('li', {}, el('span', { class: `swatch ${kindClass(k)}`, 'aria-hidden': 'true' }), kindLabel(k))),
+    canMark ? [
+      el('li', {}, el('span', { class: 'swatch sw-free', 'aria-hidden': 'true' }), 'You’re free'),
+      el('li', {}, el('span', { class: 'swatch sw-busy', 'aria-hidden': 'true' }), 'You’re busy'),
+    ] : null,
+    hasHoliday ? el('li', {}, el('span', { class: 'swatch sw-holiday', 'aria-hidden': 'true' }), kindLabel('holiday')) : null,
     el('li', {}, el('span', { class: 'swatch trip-swatch', 'aria-hidden': 'true' }), 'Trip')));
+
+  // Your free stretches: runs of 2+ free days from today on, each with a Plan a trip shortcut.
+  if (canMark) {
+    const today = localToday();
+    const from = today > start ? today : start;
+    const runs = from <= end ? freeRuns(daysIn(from, end), amFree).filter((r) => r.days >= 2) : [];
+    const item = (r) => {
+      const minF = Math.min(...daysIn(r.start, r.end).map((d) => friendsFree[d] ?? 0));
+      return el('li', { class: 'stretch' },
+        el('span', {}, el('strong', { class: 'data' }, `${r.days} days`), ` · ${rangeText(r.start, r.end)}`,
+          el('span', { class: 'muted small stretch-friends' }, stretchFriendsText(minF, friendCount))),
+        el('button', {
+          type: 'button', class: 'primary small-btn',
+          onclick: () => ctx.navigate(`#find?start=${encodeURIComponent(r.start)}&end=${encodeURIComponent(r.end)}`),
+        }, 'Plan a trip'));
+    };
+    const SHOW = 4;
+    root.append(el('section', { class: 'card stretches', 'aria-label': 'Your free stretches' },
+      el('h3', {}, 'Your free stretches'),
+      runs.length ? el('ul', { class: 'plain stretch-list' }, runs.slice(0, SHOW).map(item))
+        : el('p', { class: 'muted small' }, 'No free stretches of two days or more coming up. Mark days free below.'),
+      runs.length > SHOW ? el('details', { class: 'more-stretches' },
+        el('summary', {}, `${runs.length - SHOW} more`),
+        el('ul', { class: 'plain stretch-list' }, runs.slice(SHOW).map(item))) : null));
+  }
 
   // My trips / All trips: which dated trips are drawn as bars.
   const datedTrips = Object.values(state?.trips || {}).some((t) => t && isDate(t.start) && isDate(t.end));
@@ -247,32 +280,42 @@ export function render(root, state, store, ctx) {
       && p.end >= start && p.start <= end);
     const section = el('section', { class: 'month', 'aria-label': month.label },
       el('h3', {}, month.label),
-      inMonth.length ? el('ul', { class: 'bands plain' }, inMonth.map((p) => el('li', { class: `band ${kindClass(p.kind)}` },
-        el('span', {}, `${p.name} · ${rangeText(p.start, p.end)}`),
-        BIG_WINDOWS.includes(p.name) ? el('span', { class: 'big-label' }, 'Big trip window') : null))) : null,
+      inMonth.length ? el('p', { class: 'periods muted small' }, inMonth.map((p, i) => [i ? ' · ' : '',
+        `${p.name} ${rangeText(p.start, p.end)}`,
+        BIG_WINDOWS.includes(p.name) ? el('span', { class: 'big-label' }, 'Big trip window') : null])) : null,
       el('div', { class: 'dow', 'aria-hidden': 'true' }, DOW.map((d) => el('span', {}, d))));
     for (const week of month.weeks) {
-      const days = el('div', { class: 'days' }, week.map((d) => {
+      const inRange = (d) => !!d && d >= start && d <= end;
+      const ends = canMark ? pillEnds(week, (d) => inRange(d) && amFree(d)) : week.map(() => null);
+      const days = el('div', { class: 'days' }, week.map((d, i) => {
         if (!d) return el('span', { class: 'day pad', 'aria-hidden': 'true' });
         const day = String(Number(d.slice(8)));
-        if (d < start || d > end) return el('span', { class: 'day out', 'aria-hidden': 'true' }, el('span', { class: 'num' }, day));
-        const kind = kindOn(d, periods);
-        const names = periodsOn(d, periods).map((p) => p.name);
-        const isBig = periodsOn(d, periods).some((p) => BIG_WINDOWS.includes(p.name));
-        const n = free[d] ?? 0;
-        const cls = ['day', kind ? kindClass(kind) : '', isBig ? 'big' : '',
-          selA && d >= selA && d <= selB ? 'sel' : '',
-          canMark ? (amFree(d) ? 'me-free' : 'me-busy') : ''].filter(Boolean).join(' ');
-        const label = [shortDate(d), ...names,
-          memberIds.length ? `${n} of ${memberIds.length} free` : null,
-          canMark ? (amFree(d) ? 'you’re free' : 'you’re busy') : null].filter(Boolean).join(', ');
+        if (!inRange(d)) return el('span', { class: 'day out', 'aria-hidden': 'true' }, el('span', { class: 'num' }, day));
+        const on = periodsOn(d, periods);
+        const names = on.map((p) => p.name);
+        const isHol = on.some((p) => p.kind === 'holiday');
+        const isBig = on.some((p) => BIG_WINDOWS.includes(p.name));
+        const n = friendsFree[d] ?? 0;
+        const meFree = canMark && amFree(d);
+        const pill = ends[i];
+        const cls = ['day',
+          canMark ? (meFree ? 'free' : 'busy') : '',
+          pill?.s ? 's' : '', pill?.e ? 'e' : '',
+          isHol ? 'hol' : '', isBig ? 'big' : '',
+          selA && d >= selA && d <= selB ? 'sel' : ''].filter(Boolean).join(' ');
+        // Count: on my free days while marking; on every day while picking dates or when I can't mark.
+        const showCount = friendCount > 0 && (!canMark || ui.mode === 'pick' || meFree);
+        const label = [shortDate(d),
+          canMark ? (meFree ? 'you’re free' : 'you’re busy') : null,
+          friendCount ? `${n} of ${friendCount} friend${friendCount === 1 ? '' : 's'} free` : null,
+          ...names].filter(Boolean).join(', ');
         return el('button', {
           type: 'button', class: cls, 'aria-label': label,
-          'aria-pressed': ui.mode === 'mine' && canMark ? String(amFree(d)) : null,
+          'aria-pressed': ui.mode === 'mine' && canMark ? String(meFree) : null,
           onclick: () => onDay(d),
         },
         el('span', { class: 'num' }, day),
-        memberIds.length ? el('span', { class: n ? 'count' : 'count zero' }, String(n)) : null);
+        showCount ? el('span', { class: n ? 'count data' : 'count data zero' }, String(n)) : null);
       }));
       const bars = barsForWeek(week, shownTrips, placeById);
       section.append(el('div', { class: 'week' }, days,
