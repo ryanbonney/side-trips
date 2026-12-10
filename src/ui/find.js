@@ -12,6 +12,7 @@ import {
 } from './trip-logic.js';
 import { segmented } from './trip-parts.js';
 import { mapView } from './map-view.js';
+import { photoImg, photoFor } from '../photos.js';
 import { osmLink } from '../links.js';
 import { cleanCoords } from '../places.js';
 
@@ -113,6 +114,7 @@ export function render(root, state, store, ctx) {
   const scrollTo = (sel) => setTimeout(() => root.querySelector?.(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 0);
   const map = mapView({
     home: ctx.config?.home, places: rows.map((r) => r.dest), selectedId: ui.highlight,
+    pinPhoto: (p) => photoImg(photoFor(p)),
     onPick: (id) => { ui.highlight = id; rerender(); scrollTo(`[data-dest="${CSS.escape(id)}"]`); },
   });
   if (map) root.append(map);
@@ -121,17 +123,19 @@ export function render(root, state, store, ctx) {
     const how = dest.iata ? 'Fly' : dest.ground === 'train' ? 'Train' : dest.ground === 'bus' ? 'Bus' : 'Drive';
     const asking = ui.confirm === dest.id;
     const lit = ui.highlight === dest.id;
-    return el('li', { class: ['card dest', asking ? 'asking' : '', lit ? 'lit' : ''].filter(Boolean).join(' '), 'data-dest': dest.id },
+    return el('li', { class: ['card dest ticket', asking ? 'asking' : '', lit ? 'lit' : ''].filter(Boolean).join(' '), 'data-dest': dest.id },
+      el('div', { class: 'dest-photo', 'aria-hidden': 'true' }, photoImg(photoFor(dest)), el('span', { class: 'dest-photo-name' }, dest.name)),
       el('button', {
         type: 'button', class: 'dest-main', 'aria-expanded': asking ? 'true' : 'false',
         disabled: ctx.viewOnly, onclick: () => { ui.confirm = asking ? null : dest.id; rerender(); },
       },
-      el('span', { class: 'dest-name' }, dest.name, el('span', { class: 'muted small' }, ` · ${dest.region}`)),
-      el('span', { class: 'dest-cost' }, `${formatRange(total, currency)} pp`),
-      el('span', { class: 'muted small dest-meta' },
-        `${how} · about ${formatMins(dest.travelMins)}`,
-        memberIds.length ? ` · ${f} of ${memberIds.length} free` : '',
-        votes ? ` · votes ${votes > 0 ? '+' : ''}${votes}` : '')),
+      el('span', { class: 'dest-name' }, el('span', { class: 'sr-only' }, `${dest.name}, `), dest.region),
+      el('span', { class: 'dest-cost data' }, `${formatRange(total, currency)} pp`)),
+      // Ticket stub: how you get there, how long, who's free, votes.
+      el('div', { class: 'ticket-data dest-meta' },
+        el('span', {}, `${how} · ${formatMins(dest.travelMins)}`),
+        memberIds.length ? el('span', {}, `${f} of ${memberIds.length} free`) : null,
+        votes ? el('span', {}, `votes ${votes > 0 ? '+' : ''}${votes}`) : null),
       el('div', { class: 'dest-links small' },
         map && cleanCoords(dest) ? el('button', {
           type: 'button', class: 'linkish', 'aria-pressed': lit ? 'true' : 'false',

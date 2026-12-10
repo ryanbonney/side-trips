@@ -26,7 +26,7 @@ test('bundle has no module syntax or source paths left', () => {
 test('bundle is one small file that boots', () => {
   assert.ok(html.includes('boot('));
   assert.ok(html.includes('<style>'));
-  assert.ok(Buffer.byteLength(html) < 400 * 1024);
+  assert.ok(Buffer.byteLength(html) < 800 * 1024);
 });
 
 test('module script parses', () => {

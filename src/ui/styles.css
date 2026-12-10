@@ -493,3 +493,21 @@ label.place-pick { justify-content: flex-start; }
 .map-note { margin: 0; }
 .dest.lit { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .dest-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 12px 10px; }
+
+/* Place photos */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dest-photo { position: relative; height: 128px; background: var(--accent-soft); }
+.dest-photo img, .trip-photo img, .idea-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dest-photo::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); }
+.dest-photo-name {
+  position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 1; color: #fff;
+  font: 700 var(--step-1)/1.15 var(--font-display); text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+.dest .dest-main { padding: 10px 12px 8px; }
+.dest .dest-name { color: var(--muted); font-weight: 500; }
+.dest .dest-links { padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+.trip-photo { width: 100%; height: 160px; border-radius: var(--radius); overflow: hidden; background: var(--accent-soft); margin-block: 4px; }
+.idea { grid-template-columns: 72px minmax(0, 1fr); align-items: start; }
+.idea > :not(.idea-photo) { grid-column: 2; }
+.idea-photo { grid-row: 1 / span 2; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--accent-soft); }
+.photo-credits summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }

@@ -23,6 +23,7 @@ import { statusBadge, datesText, voteRow, budgetBox, segmented } from './trip-pa
 import { renderGuide } from './trip-guide.js';
 import { researchCard } from './trip-research.js';
 import { resolveTripPlace, CUSTOM_ID } from '../places.js';
+import { photoImg, photoFor } from '../photos.js';
 
 // Kept across re-renders: unsaved date inputs, and which trip is asking "Delete?".
 const edits = { tripId: null, start: '', end: '', baseStart: '', baseEnd: '' };
@@ -264,6 +265,7 @@ function tripPage(root, { id, trip, state, store, ctx, rerender, override = null
   root.append(
     el('div', { class: 'trip-head' },
       el('button', { type: 'button', class: 'linkish small', onclick: go(ctx, '#trips') }, '← All trips'),
+      el('div', { class: 'trip-photo', 'aria-hidden': 'true' }, photoImg(photoFor(trip.destId === CUSTOM_ID ? { tags: trip.tags } : dest))),
       el('h2', {}, dest.name, ' ', statusBadge(trip)),
       el('p', { class: 'muted' }, [dest.region, datesText(trip)].filter(Boolean).join(' · ')),
       dest.searchName ? el('a', { class: 'small', href: osmLink(dest) }, 'Open in map') : null,

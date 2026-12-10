@@ -9,6 +9,7 @@ import { sortIdeas, checkDates, TAGS, NOTE_MAX, voteSummary, altsFor } from './t
 import { voteRow, datesText } from './trip-parts.js';
 import { openAltForm } from './trip-alts.js';
 import { placePicker, resolvePick } from './place-picker.js';
+import { photoImg, photoFor } from '../photos.js';
 
 // Unsaved form values survive the re-render that every shared-state change causes.
 // where = the Where box: { text, destId, place, loading } (a planner place, or a typed city).
@@ -91,6 +92,7 @@ export function render(root, state, store, ctx) {
     const summary = voteSummary(votes, altsFor(state, id).length);
     const note = typeof trip.note === 'string' && trip.note.trim() ? trip.note : '';
     return el('li', { class: 'card idea' },
+      el('div', { class: 'idea-photo', 'aria-hidden': 'true' }, photoImg(photoFor(dest))),
       el('div', { class: 'idea-head' },
         // el() only keeps http(s) hrefs, so in-page routes are buttons that navigate.
         el('button', { type: 'button', class: 'linkish idea-name', onclick: () => open(id) }, dest.name),
