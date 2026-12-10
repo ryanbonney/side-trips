@@ -5,7 +5,7 @@ import { PHOTO_KEYS, PHOTOS, PHOTO_CREDITS, photoFor, photoImg } from '../src/ph
 const realDoc = globalThis.document;
 afterEach(() => { globalThis.document = realDoc; });
 const fakeDocument = () => ({
-  createElement: (tag) => ({ tagName: tag.toUpperCase(), attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); } }),
+  createElement: (tag) => ({ tagName: tag.toUpperCase(), attrs: {}, style: {}, setAttribute(k, v) { this.attrs[k] = String(v); } }),
 });
 
 test('there is one photo per tag plus a neutral travel photo', () => {
@@ -36,4 +36,12 @@ test('credits name a source and licence for each real photo', () => {
     for (const f of ['title', 'author', 'licence', 'source']) assert.ok(typeof c[f] === 'string' && c[f], `${c.key}.${f}`);
     assert.match(c.source, /^https:\/\//);
   }
+});
+
+test('photoImg frames each photo on its subject', async () => {
+  const { PHOTO_FOCUS } = await import('../src/photos.js');
+  globalThis.document = fakeDocument();
+  assert.equal(photoImg('beach').style.objectPosition, PHOTO_FOCUS.beach);
+  assert.match(PHOTO_FOCUS.beach, /^center \d+%$/);
+  assert.equal(photoImg('city').style.objectPosition, PHOTO_FOCUS.city || '');
 });

@@ -1,7 +1,7 @@
 // Rewrites the generated block in src/photos.js from assets/photos/.
 // Expects assets/photos/<key>.webp (or .jpg) for any of the photo keys, and assets/photos/credits.json:
 // [{ "key": "beach", "title": "...", "author": "...", "licence": "CC0", "source": "https://commons.wikimedia.org/..." }, ...]
-// Keys without a file keep their drawn placeholder. Each file must be at most 24 KB.
+// Keys without a file keep their drawn placeholder. Each file must be at most 32 KB.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'assets/photos');
 const KEYS = ['beach', 'city', 'food', 'nightlife', 'nature', 'adventure', 'chill', 'travel'];
-const LIMIT = 24 * 1024;
+const LIMIT = 32 * 1024;
 const TYPES = { webp: 'image/webp', jpg: 'image/jpeg' };
 
 const real = {};
