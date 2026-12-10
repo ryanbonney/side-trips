@@ -7,14 +7,14 @@ import { fitView, toScreen, landPath } from '../map.js';
 import { cleanCoords } from '../places.js';
 
 const W = 600;
-const H = 320;
+const H = 360;
 const MAX_SCALE = 2e6;
 
 // Pan/zoom survive re-renders while the same set of points is shown.
 const kept = { key: '', view: null };
 
-/** Rough label width in viewBox units, for hiding labels that would overlap. */
-const labelW = (name) => Math.min(150, 18 + name.length * 6.6);
+/** Rough pin width in CSS pixels (mono caps at 11px plus padding), for hiding labels that would overlap. */
+const labelW = (name) => Math.min(170, 26 + name.length * 7);
 
 /**
  * mapView({ home, places, selectedId, onPick, pinPhoto }) -> HTMLElement, or null when nothing has coordinates.
@@ -34,7 +34,7 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
 
   const land = svg('path', { class: 'land', d: '' });
   const box = el('div', { class: 'map-box', role: 'group', 'aria-label': 'Map of places' },
-    svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true', focusable: 'false' }, land));
+    svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' }, land));
 
   const pinEls = [];
   if (homeAt) pinEls.push({ at: homeAt, node: el('span', { class: 'pin home', 'aria-label': 'Home' }, el('span', { class: 'pin-label' }, 'Home')), name: 'Home' });
@@ -49,11 +49,15 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
   }
   for (const x of pinEls) box.append(x.node);
 
+  // viewBox units per CSS pixel. The box keeps the viewBox's shape (CSS aspect-ratio), so pins placed in % line up with the land.
+  const unit = () => (box.clientWidth ? W / box.clientWidth : 1);
+
   const draw = () => {
     land.setAttribute('d', landPath(view, W, H));
     // Selected pin and home first, so they keep their labels when pins crowd.
     const order = [...pinEls].sort((a, b) => (b.on ? 2 : b.name === 'Home' ? 1 : 0) - (a.on ? 2 : a.name === 'Home' ? 1 : 0));
     const placed = [];
+    const u = unit(); // viewBox units per CSS pixel: overlap is judged on screen, where labels have fixed size
     for (const x of order) {
       const [px, py] = toScreen(view, x.at.lng, x.at.lat);
       const vis = px > -20 && px < W + 20 && py > -10 && py < H + 30;
@@ -61,8 +65,8 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
       if (!vis) continue;
       x.node.style.left = `${(px / W) * 100}%`;
       x.node.style.top = `${(py / H) * 100}%`;
-      const w = labelW(x.name);
-      const clash = placed.some((b) => Math.abs(b.x - px) < (b.w + w) / 2 && Math.abs(b.y - py) < 20);
+      const w = labelW(x.name) * u;
+      const clash = placed.some((b) => Math.abs(b.x - px) < (b.w + w) / 2 && Math.abs(b.y - py) < 30 * u);
       x.node.classList.toggle('dot', clash);
       if (!clash) placed.push({ x: px, y: py, w });
     }
@@ -75,7 +79,6 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
     view = { ...view, scale: s, tx: cx - (cx - view.tx) * r, ty: cy - (cy - view.ty) * r };
     kept.view = view; draw();
   };
-  const unit = () => W / (box.clientWidth || W); // viewBox units per CSS pixel (svg is W wide at 100%)
 
   const ptrs = new Map();
   let pinchD = 0;
@@ -120,6 +123,8 @@ export function mapView({ home, places, selectedId, onPick, pinPhoto }) {
   box.append(controls);
 
   draw();
+  // Redraw once the box has a real size, and whenever it changes (labels are judged in screen pixels).
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => draw()).observe(box);
   const missing = (places || []).length - pins.length;
   return el('section', { class: 'map-card', 'aria-label': 'Map' }, box,
     missing > 0 ? el('p', { class: 'muted small map-note' }, `${missing} place${missing === 1 ? '' : 's'} without a map position ${missing === 1 ? 'isn’t' : 'aren’t'} shown.`) : null);

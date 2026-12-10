@@ -40,7 +40,11 @@ for (const f of geo.features || []) {
   for (const poly of polys) {
     const outer = poly[0];
     if (!outer || area(outer) < MIN_AREA) continue;
-    const s = simplify(outer, TOL);
+    // A closed ring starts and ends on the same point: split it at its farthest point and simplify each half.
+    const open = outer.slice(0, -1);
+    let far = 0; let best = -1;
+    open.forEach(([x, y], i) => { const d = Math.hypot(x - open[0][0], y - open[0][1]); if (d > best) { best = d; far = i; } });
+    const s = [...simplify(open.slice(0, far + 1), TOL), ...simplify([...open.slice(far), open[0]], TOL).slice(1, -1)];
     if (s.length < 4) continue;
     rings.push(s.flatMap(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]));
   }

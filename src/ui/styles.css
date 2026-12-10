@@ -459,7 +459,7 @@ label.place-pick { justify-content: flex-start; }
 /* Destination map (Find) */
 .map-card { display: grid; gap: 6px; min-width: 0; }
 .map-box {
-  position: relative; aspect-ratio: 600 / 320; min-height: 220px; overflow: hidden;
+  position: relative; aspect-ratio: 600 / 360; overflow: hidden;
   border-radius: var(--radius); border: 1px solid var(--line);
   background: var(--sea); touch-action: none; user-select: none; cursor: grab;
 }
